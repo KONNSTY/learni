@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import logging
 import os
 import tempfile
@@ -21,11 +22,15 @@ from .auth import AuthUser, current_user
 from .config import RemoteConfig, Settings
 from .content import ContentLibrary
 from .events import ev
+from .email_mfa import EmailMFA, EmailMFAError
 from .guardrails import GuardrailError, validate_llm_turn, wrap_user_text
-from .prompts import PromptLibrary
+from .local_auth import LocalAuthStore
+from .n8n import notify as notify_n8n
+from .prompts import PromptLibrary, curriculum_summary
 from .providers.base import ProviderError
 from .providers.factory import Providers, build_providers
 from .security import RateLimiter, RedisRateLimiter, SecurityHeadersMiddleware, enforce, safe_compare
+from .stripe_billing import subscription_status, verify_stripe_signature
 from .service import DomainError, Service
 from .store import MemoryStore, Store
 from .voice.pipeline import LatencyTracker, TurnInput, VoicePipeline
@@ -63,6 +68,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
     app = FastAPI(title="Learni API", version=VERSION, lifespan=lifespan, docs_url="/docs" if settings.is_dev else None, redoc_url=None, openapi_url="/openapi.json" if settings.is_dev else None)
     app.state.settings, app.state.cfg, app.state.store, app.state.svc = settings, cfg, store, svc
     app.state.providers, app.state.pipeline, app.state.latency, app.state.limiter = providers, pipeline, latency, _make_limiter(settings)
+    app.state.local_auth = LocalAuthStore(settings.local_auth_db)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"], max_age=600)
 
@@ -92,6 +98,66 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
         svc.set_region(user.user_id, body.region)
         return svc.state(user.user_id, "es")
 
+    @app.post("/v1/auth/register")
+    def auth_register(body: M.RegisterRequest, request: Request) -> dict[str, Any]:
+        if not settings.is_dev:
+            raise HTTPException(404, "not found")
+        enforce(request, f"auth:{body.email.strip().lower()}")
+        user_id = app.state.local_auth.register(body.email, body.password)
+        return {"token": f"dev:{user_id}", "user_id": user_id}
+
+    @app.post("/v1/auth/login")
+    def auth_login(body: M.LoginRequest, request: Request) -> dict[str, Any]:
+        if not settings.is_dev:
+            raise HTTPException(404, "not found")
+        enforce(request, f"auth:{body.email.strip().lower()}")
+        user_id = app.state.local_auth.authenticate(body.email, body.password)
+        if not user_id:
+            raise HTTPException(401, "invalid_credentials")
+        return {"token": f"dev:{user_id}", "user_id": user_id}
+
+    @app.post("/v1/auth/email-mfa/start")
+    async def email_mfa_start(body: M.EmailMFARequest, request: Request) -> dict[str, str]:
+        normalized = body.email.strip().lower()
+        email_key = hashlib.sha256(normalized.encode()).hexdigest()
+        peer = request.client.host if request.client else "unknown"
+        limiter = request.app.state.limiter
+        # Tight local/IP limit plus a database-enforced per-address cooldown and daily cap.
+        if not limiter.allow(peer, "auth_mfa_ip", 1 / 10, 5) or not limiter.allow(email_key, "auth_mfa_email", 1 / 60, 5):
+            raise HTTPException(429, "try again later", headers={"Retry-After": "60"})
+        try:
+            flow = EmailMFA(settings)
+            started = flow.start(normalized, body.password)
+            if not started:
+                raise HTTPException(401, "invalid_credentials")
+            challenge_id, code = started
+            sent = await notify_n8n(settings, "auth.otp", {
+                "email": normalized,
+                "code": code,
+                "sender_email": settings.learni_brevo_sender_email,
+            })
+            if not sent:
+                flow.discard(challenge_id)
+                raise HTTPException(503, "authentication temporarily unavailable")
+            return {"status": "otp_required", "challenge_id": challenge_id}
+        except EmailMFAError as exc:
+            log.warning("email MFA start unavailable: %s", str(exc))
+            raise HTTPException(503, "authentication temporarily unavailable") from None
+
+    @app.post("/v1/auth/email-mfa/verify")
+    def email_mfa_verify(body: M.EmailMFAVerifyRequest, request: Request) -> dict[str, Any]:
+        peer = request.client.host if request.client else "unknown"
+        if not request.app.state.limiter.allow(peer, "auth_mfa_verify_ip", 1 / 5, 8):
+            raise HTTPException(429, "try again later", headers={"Retry-After": "30"})
+        try:
+            session = EmailMFA(settings).verify(body.email, body.password, body.challenge_id, body.code)
+        except EmailMFAError as exc:
+            log.warning("email MFA verify unavailable: %s", str(exc))
+            raise HTTPException(503, "authentication temporarily unavailable") from None
+        if not session:
+            raise HTTPException(401, "invalid_or_expired_code")
+        return session
+
     @app.get("/v1/profile")
     def get_profile(request: Request, user: AuthUser = User) -> dict[str, Any]:
         enforce(request, user.user_id)
@@ -100,7 +166,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
     @app.patch("/v1/profile")
     def patch_profile(body: M.ProfilePatch, request: Request, user: AuthUser = User) -> dict[str, Any]:
         enforce(request, user.user_id)
-        return svc.patch_profile(user.user_id, body.model_dump(exclude_none=True))
+        return svc.patch_profile(user.user_id, body.model_dump(exclude_unset=True))
 
     @app.post("/v1/onboarding")
     def onboarding(body: M.OnboardingRequest, request: Request, user: AuthUser = User) -> dict[str, Any]:
@@ -207,7 +273,10 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
         _, item = found
         row = svc.learner(user.user_id, body.language)
         vocab = sorted(lib.vocabulary_whitelist(body.language, row["level"]))
-        system = pipeline.prompts.system_prompt(language=body.language, level=row["level"], ui_language=ui, tutor_profile=None, scenario_id=None, vocabulary=vocab)
+        system = pipeline.prompts.system_prompt(language=body.language, level=row["level"], ui_language=ui, tutor_profile=None,
+                                                scenario_id=None, vocabulary=vocab,
+                                                curriculum_context=curriculum_summary(lib, body.language, row["level"]),
+                                                response_mode="explanation")
         ask = f"Erkläre das Wort oder die Wendung „{item['lemma']}“ ({item['translations'].get(ui) or item['translations']['en']}) in höchstens zwei kurzen Sätzen in der UI-Sprache {ui}."
         try:
             res = await providers.llm.complete(system, [{"role": "user", "content": wrap_user_text(ask)}], max_tokens=int(cfg.get("llm", "max_output_tokens", default=220)))
@@ -239,6 +308,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
     def delete_account(request: Request, user: AuthUser = User) -> Response:
         enforce(request, user.user_id)
         svc.delete_account(user.user_id)
+        app.state.local_auth.remove(user.user_id)
         pipeline.buffer.clear(user.user_id)
         return Response(status_code=204)
 
@@ -262,6 +332,33 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
         payload = await request.json()
         e = payload.get("event") or {}
         return _apply_revenuecat(svc, e)
+
+    @app.post("/v1/webhooks/stripe")
+    async def stripe_webhook(request: Request) -> dict[str, Any]:
+        enforce(request, request.client.host if request.client else "unknown", "webhook")
+        if not settings.stripe_webhook_secret:
+            raise HTTPException(503, "stripe webhook is not configured")
+        event = verify_stripe_signature(await request.body(), request.headers.get("stripe-signature", ""), settings.stripe_webhook_secret)
+        if not event:
+            raise HTTPException(400, "invalid signature")
+        event_id, event_type = str(event.get("id", "")), str(event.get("type", ""))
+        if not event_id or not event_type:
+            raise HTTPException(400, "invalid event")
+        previous = store.get("billing_webhook_events", provider="stripe", event_id=event_id)
+        if previous and previous.get("status") == "processed":
+            return {"ok": True, "duplicate": True}
+        if not previous:
+            store.insert("billing_webhook_events", {"provider": "stripe", "event_id": event_id, "event_type": event_type, "status": "processing"})
+        try:
+            mail_event = _apply_stripe_subscription(svc, event)
+            store.upsert("billing_webhook_events", {"provider": "stripe", "event_id": event_id, "event_type": event_type,
+                                                      "status": "processed", "processed_at": datetime.now(UTC).isoformat()})
+        except Exception:
+            store.upsert("billing_webhook_events", {"provider": "stripe", "event_id": event_id, "event_type": event_type, "status": "failed"})
+            raise
+        if mail_event:
+            await notify_n8n(settings, mail_event[0], mail_event[1])
+        return {"ok": True}
 
     @app.post("/v1/dev/membership")
     def dev_membership(body: M.DevMembership, request: Request, user: AuthUser = User) -> dict[str, Any]:
@@ -312,6 +409,57 @@ def _track_purchase(svc: Service, uid: str, typ: str, e: dict[str, Any]) -> None
         name = "purchase"
     if name:
         svc.store.insert("analytics_events", {"user_id": uid, "name": name, "language": None, "props": {"product": str(e.get("product_id", ""))[:60]}, "tier": "pro", "ts": datetime.now(UTC).isoformat()})
+
+
+def _apply_stripe_subscription(svc: Service, event: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """Apply signed Stripe subscription events idempotently and return a transactional email event."""
+    event_type = str(event.get("type", ""))
+    obj = (event.get("data") or {}).get("object") or {}
+    if event_type not in {"customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"}:
+        return None
+    metadata = obj.get("metadata") or {}
+    uid = str(metadata.get("learni_user_id") or metadata.get("user_id") or "").lower()
+    customer = obj.get("customer")
+    if isinstance(customer, dict):
+        customer = customer.get("id")
+    customer = str(customer or "")
+    if not uid and customer:
+        matched = svc.store.select("memberships", stripe_customer_id=customer)
+        uid = str(matched[0].get("user_id", "")) if matched else ""
+    try:
+        uuid.UUID(uid)
+    except ValueError:
+        return None
+    previous = svc.membership(uid)
+    tier, status, trial = subscription_status(obj)
+    end_epoch = obj.get("current_period_end")
+    expires_at = datetime.fromtimestamp(int(end_epoch), UTC).isoformat() if isinstance(end_epoch, (int, float)) and end_epoch > 0 else None
+    svc.set_membership(uid, tier, status, trial=trial, expires_at=expires_at, source="stripe")
+    membership = svc.membership(uid)
+    membership.update(stripe_customer_id=customer or membership.get("stripe_customer_id"),
+                      stripe_subscription_id=obj.get("id"),
+                      stripe_price_id=_stripe_price_id(obj) or membership.get("stripe_price_id"))
+    svc.store.upsert("memberships", membership)
+
+    is_cancellation = event_type == "customer.subscription.deleted" or bool(obj.get("cancel_at_period_end"))
+    was_pro = previous.get("tier") == "pro" and previous.get("status") in {"active", "trialing", "grace"}
+    if is_cancellation and (was_pro or event_type == "customer.subscription.deleted"):
+        email_event = "subscription.canceled"
+    elif tier == "pro" and not was_pro:
+        email_event = "subscription.confirmed"
+    else:
+        return None
+    get_email = getattr(svc.store, "get_auth_user_email", None)
+    recipient = get_email(uid) if callable(get_email) else (metadata.get("email") if isinstance(metadata.get("email"), str) else None)
+    return email_event, {"user_id": uid, "email": recipient, "tier": tier, "status": status, "expires_at": expires_at}
+
+
+def _stripe_price_id(subscription: dict[str, Any]) -> str | None:
+    items = (subscription.get("items") or {}).get("data") or []
+    if not items or not isinstance(items[0], dict):
+        return None
+    price = items[0].get("price") or {}
+    return price.get("id") if isinstance(price, dict) else None
 
 
 def _apply_revenuecat(svc: Service, e: dict[str, Any]) -> dict[str, Any]:

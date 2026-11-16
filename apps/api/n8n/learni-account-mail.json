@@ -1,0 +1,91 @@
+{
+  "name": "Learni – Account & Subscription Emails",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "learni-account-mail",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "c43b24f9-3bea-46ba-a9c1-b4f14e890101",
+      "name": "Learni signed webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "learni-account-mail"
+    },
+    {
+      "parameters": {
+        "jsCode": "const eventData = $input.first().json.body ?? $input.first().json;\nconst data = eventData.data ?? {};\nconst event = eventData.event;\nconst email = data.email;\nconst senderEmail = data.sender_email;\nconst allowed = ['subscription.confirmed', 'subscription.canceled', 'auth.welcome', 'auth.email_verification', 'auth.password_reset', 'auth.otp'];\nif (!allowed.includes(event) || typeof email !== 'string' || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || typeof senderEmail !== 'string' || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(senderEmail)) return [];\nconst escapeHtml = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]);\nconst name = escapeHtml(data.display_name || '');\nconst expires = escapeHtml(data.expires_at || '');\nconst greeting = name ? `Hallo ${name},` : 'Hallo,';\nlet subject, heading, message, link = '';\nif (event === 'subscription.confirmed') {\n  subject = 'Learni Pro ist aktiv'; heading = 'Dein Learni Pro-Zugang ist aktiv'; message = 'Dein Pro-Zugang wurde bestätigt.';\n} else if (event === 'subscription.canceled') {\n  subject = 'Bestätigung deiner Learni-Kündigung'; heading = 'Deine Kündigung ist bestätigt';\n  message = expires ? `Dein Pro-Zugang bleibt bis ${expires} aktiv.` : 'Dein Pro-Zugang wurde beendet.';\n} else if (event === 'auth.email_verification' || event === 'auth.password_reset') {\n  if (typeof data.link !== 'string' || !/^https:\\/\\//i.test(data.link)) return [];\n  link = data.link;\n  subject = event === 'auth.email_verification' ? 'Bestätige deine Learni-E-Mail-Adresse' : 'Learni Passwort zurücksetzen';\n  heading = event === 'auth.email_verification' ? 'E-Mail-Adresse bestätigen' : 'Passwort zurücksetzen';\n  message = event === 'auth.email_verification' ? 'Bestätige deine E-Mail-Adresse, um dein Konto zu aktivieren.' : 'Nutze den Link, um ein neues Passwort festzulegen.';\n} else if (event === 'auth.otp') {\n  if (!/^\\d{6}$/.test(String(data.code || ''))) return [];\n  const code = escapeHtml(data.code);\n  subject = 'Dein Learni Anmeldecode'; heading = 'Bestätige deine Anmeldung'; message = `Dein einmaliger Code lautet: ${code}. Er ist fünf Minuten gültig.`;\n} else {\n  subject = 'Willkommen bei Learni'; heading = 'Willkommen bei Learni'; message = 'Dein Konto wurde eingerichtet. Viel Freude beim Lernen!';\n}\nconst escapedLink = escapeHtml(link);\nconst linkHtml = link ? `<p><a href=\"${escapedLink}\">Weiter</a></p>` : '';\nconst linkText = link ? `\\n\\n${link}` : '';\nreturn [{ json: { email, sender_email: senderEmail, subject, textContent: `${greeting}\\n\\n${message}${linkText}\\n\\nDein Learni-Team`, htmlContent: `<p>${greeting}</p><h1>${heading}</h1><p>${message}</p>${linkHtml}<p>Dein Learni-Team</p>` } }];"
+      },
+      "id": "c43b24f9-3bea-46ba-a9c1-b4f14e890102",
+      "name": "Validate event and render email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.brevo.com/v3/smtp/email",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sender: { name: 'Learni', email: $json.sender_email }, to: [{ email: $json.email }], subject: $json.subject, textContent: $json.textContent, htmlContent: $json.htmlContent }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "c43b24f9-3bea-46ba-a9c1-b4f14e890103",
+      "name": "Send transactional email with Brevo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        540,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Learni signed webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate event and render email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate event and render email": {
+      "main": [
+        [
+          {
+            "node": "Send transactional email with Brevo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c43b24f9-3bea-46ba-a9c1-b4f14e890199",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

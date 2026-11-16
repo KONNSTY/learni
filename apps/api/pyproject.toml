@@ -11,6 +11,8 @@ dependencies = [
   "pyjwt>=2.7",
   "jsonschema>=4.21",
   "pyyaml>=6",
+  "azure-ai-projects[voice]>=2.7.0",
+  "azure-identity>=1.24.0",
 ]
 
 [project.optional-dependencies]

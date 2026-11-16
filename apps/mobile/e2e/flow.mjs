@@ -24,8 +24,8 @@ const click = async (id) => { await visible(id); await tid(id).first().click(); 
 const step = (m) => console.log("•", m);
 
 await page.goto(BASE);
-await visible("login-apple", 60000); await shot("01-login"); step("login screen");
-await click("login-apple");
+await visible("login-local", 60000); await shot("01-login"); step("login screen");
+await click("login-local");
 await visible("ai-ok"); await shot("02-ai-notice"); await click("ai-ok"); step("ai notice acknowledged");
 await visible("language-es"); await shot("03-language"); await click("language-es"); step("language chosen");
 await click("age-18_plus"); await click("age-continue"); step("age gate");
@@ -72,7 +72,7 @@ await visible("profile-button", 10000);
 await click("profile-button"); await visible("setting-sfx"); await shot("10-profile");
 await click("setting-haptics"); step("toggled haptics");
 await click("delete-account"); await visible("delete-confirm"); await shot("11-delete"); await click("delete-confirm");
-await visible("login-apple", 15000); step("account deleted -> login");
+await visible("login-local", 15000); step("account deleted -> login");
 await browser.close();
 if (errors.length) { console.error("FEHLER:\n" + errors.join("\n")); process.exit(1); }
 console.log("E2E ok, Screenshots in", OUT);

@@ -32,6 +32,42 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AuthSyncRequest" } } } }
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/UserState" } } } }
+  /v1/auth/register:
+    post:
+      security: []
+      summary: Lokales Konto mit E-Mail+Passwort anlegen (nur Dev)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RegisterRequest" } } } }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/AuthTokenResponse" } } } }
+        "409": { description: E-Mail bereits vergeben }
+  /v1/auth/login:
+    post:
+      security: []
+      summary: Mit E-Mail+Passwort anmelden (nur Dev)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LoginRequest" } } } }
+      responses:
+        "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/AuthTokenResponse" } } } }
+        "401": { description: Ungueltige Zugangsdaten }
+  /v1/auth/email-mfa/start:
+    post:
+      security: []
+      summary: Passwort prüfen und eine kurzlebige E-Mail-Code-Challenge starten; liefert keine Session
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EmailMFARequest" } } } }
+      responses:
+        "200": { description: Code gesendet, content: { application/json: { schema: { $ref: "#/components/schemas/EmailMFAChallenge" } } } }
+        "401": { description: Ungueltige Zugangsdaten }
+        "429": { description: Rate limit exceeded }
+        "503": { description: Auth- oder Maildienst nicht verfuegbar }
+  /v1/auth/email-mfa/verify:
+    post:
+      security: []
+      summary: E-Mail-Code verifizieren und danach eine Supabase-Session ausstellen
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EmailMFAVerifyRequest" } } } }
+      responses:
+        "200": { description: Authentifizierte Supabase-Session, content: { application/json: { schema: { $ref: "#/components/schemas/EmailMFASession" } } } }
+        "401": { description: Ungueltiger oder abgelaufener Code }
+        "429": { description: Rate limit exceeded }
+        "503": { description: Auth- oder Challenge-Speicher nicht verfuegbar }
   /v1/profile:
     get:
       summary: Profil lesen
@@ -146,6 +182,59 @@ components:
         ui_language: { enum: [de, en] }
         display_name: { type: string, maxLength: 60 }
         region: { type: string, pattern: "^[A-Z]{2}$", description: "ISO-Land des Geraets (Geo-Tiering der Kostenlimits)" }
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    EmailMFARequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    EmailMFAVerifyRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, challenge_id, code]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+        challenge_id: { type: string, format: uuid }
+        code: { type: string, pattern: "^[0-9]{6}$" }
+    EmailMFAChallenge:
+      type: object
+      additionalProperties: false
+      required: [status, challenge_id]
+      properties:
+        status: { const: otp_required }
+        challenge_id: { type: string, format: uuid }
+    EmailMFASession:
+      type: object
+      required: [access_token, refresh_token]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer }
+        expires_at: { type: integer }
+        token_type: { type: string }
+        user: { type: object, additionalProperties: true }
+    AuthTokenResponse:
+      type: object
+      required: [token, user_id]
+      properties:
+        token: { type: string }
+        user_id: { type: string }
     ProfilePatch:
       type: object
       additionalProperties: false

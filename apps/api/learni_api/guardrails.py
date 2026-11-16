@@ -101,7 +101,7 @@ def validate_llm_turn(raw: str) -> dict[str, Any]:
 
 
 def unknown_word_ratio(text: str, whitelist: set[str]) -> tuple[float, list[str]]:
-    words = [w.lower().strip("¿?¡!.,;:\"'") for w in text.split()]
+    words = [w.lower().strip("¿?¡!.,;:\"'“”‘’«»") for w in text.split()]
     words = [w for w in words if w and w not in FUNCTION_WORDS]
     if not words:
         return 0.0, []

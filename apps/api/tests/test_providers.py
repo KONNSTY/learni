@@ -40,7 +40,10 @@ def test_factory_uses_real_adapters_with_keys():
 
 def test_missing_keys_warning_list():
     s = Settings(content_dir=ROOT / "content")
-    assert len(s.missing_keys()) == 5
+    missing = s.missing_keys()
+    assert len(missing) == 7
+    assert any("SUPABASE_ANON_KEY" in m for m in missing)
+    assert any("N8N_WEBHOOK_SECRET" in m for m in missing)
     s.groq_api_key = "x"
     assert not any("GROQ" in m for m in s.missing_keys())
 

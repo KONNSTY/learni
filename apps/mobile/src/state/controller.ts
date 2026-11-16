@@ -1,8 +1,9 @@
 import { createHttpApi } from "../api/http";
 import { ApiError, type AnswerInput, type Exercise, type LearniApi, type OnboardingInput, type Profile, type Tier } from "../api/types";
 import { createAds, type Ads } from "../ads";
-import { getToken, hasSession, signIn as authSignIn, signOut as authSignOut, wipeLocalSession, type Provider } from "../auth/session";
+import { completeEmailAuthLink as authCompleteEmailAuthLink, getToken, hasSession, resetPassword as authResetPassword, signIn as authSignIn, signInWithPassword as authSignInWithPassword, signUp as authSignUp, signOut as authSignOut, updatePassword as authUpdatePassword, verifyPasswordEmailCode as authVerifyPasswordEmailCode, wipeLocalSession, type Provider } from "../auth/session";
 import { env } from "../config/env";
+import { enableDevBypass } from "../auth/devBypass"; // DEV-BYPASS
 import { bus } from "../events/bus";
 import type { PaywallTrigger } from "../events/types";
 import { detectLocale, detectRegion } from "../i18n";
@@ -88,6 +89,51 @@ export async function signIn(provider: Provider, email?: string): Promise<"ok" |
   await afterSignIn();
   return "ok";
 }
+
+export async function signInWithPassword(email: string, password: string): Promise<"ok" | `otpRequired:${string}` | "invalidCredentials" | "failed"> {
+  const r = await authSignInWithPassword(email, password);
+  if (!r.ok) return r.message === "invalidCredentials" ? "invalidCredentials" : "failed";
+  if (r.message === "otpRequired") return `otpRequired:${r.challengeId ?? ""}`;
+  await afterSignIn();
+  return "ok";
+}
+
+export async function verifyPasswordEmailCode(email: string, password: string, challengeId: string, code: string): Promise<boolean> {
+  const verified = await authVerifyPasswordEmailCode(email, password, challengeId, code);
+  if (verified) await afterSignIn();
+  return verified;
+}
+
+export async function signUp(email: string, password: string): Promise<"ok" | "emailTaken" | "emailSent" | "passwordSignInRequired" | "failed"> {
+  const r = await authSignUp(email, password);
+  if (!r.ok) return r.message === "emailTaken" ? "emailTaken" : "failed";
+  if (r.emailConfirmationRequired) return "emailSent";
+  if (r.passwordSignInRequired) return "passwordSignInRequired";
+  await afterSignIn();
+  return "ok";
+}
+
+export async function requestPasswordReset(email: string): Promise<boolean> {
+  return authResetPassword(email);
+}
+
+export async function completeEmailAuthLink(url: string): Promise<"recovery" | "confirmed" | null> {
+  const result = await authCompleteEmailAuthLink(url);
+  return result;
+}
+
+export async function completePasswordRecovery(password: string): Promise<boolean> {
+  const updated = await authUpdatePassword(password);
+  if (updated) {
+    // A recovery session may change the password, but it does not satisfy login MFA.
+    await authSignOut();
+    appStore.set({ signedIn: false, user: null });
+  }
+  return updated;
+}
+
+// DEV-BYPASS
+export async function devSignIn(): Promise<void> { await enableDevBypass(); await afterSignIn(); }
 
 export async function refreshState(): Promise<void> {
   const lang = appStore.get().language;

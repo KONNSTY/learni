@@ -29,15 +29,19 @@ class Settings:
     public_base_url: str = "http://localhost:8000"
     cors_origins: list[str] = field(default_factory=list)
     supabase_url: str = ""
+    supabase_anon_key: str = ""
     supabase_jwt_secret: str = ""
     supabase_service_role_key: str = ""
     redis_url: str = ""
+    llm_provider: str = "auto"
     llm_gateway_url: str = ""
     llm_api_key: str = ""
     llm_model_default: str = ""
     llm_model_eval: str = ""
     llm_model_premium: str = ""
     llm_failover_models: list[str] = field(default_factory=list)
+    foundry_project_endpoint: str = ""
+    foundry_agent_name: str = ""
     groq_api_key: str = ""
     elevenlabs_api_key: str = ""
     azure_speech_key: str = ""
@@ -46,9 +50,12 @@ class Settings:
     piper_cmd: str = ""
     piper_model_dir: str = ""
     revenuecat_webhook_secret: str = ""
-    n8n_base_url: str = ""
+    stripe_webhook_secret: str = ""
+    n8n_base_url: str = "https://n8n.reglerproductions.com"
     n8n_webhook_secret: str = ""
+    learni_brevo_sender_email: str = ""
     content_dir: Path = REPO_ROOT / "content"
+    local_auth_db: Path = REPO_ROOT / "var" / "learni_local_users.json"
     flag_overrides: dict[str, bool] = field(default_factory=dict)
 
     @property
@@ -62,25 +69,30 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
+        app_env = _env("APP_ENV", "dev")
         flags = {}
         for key in ("bot_protection", "captcha", "require_email_verification", "login_rate_limits"):
             v = _flag("FLAG_" + key.upper(), False)
             if v is not None:
                 flags[key] = v
         return cls(
-            app_env=_env("APP_ENV", "dev"),
+            app_env=app_env,
             public_base_url=_env("PUBLIC_BASE_URL", "http://localhost:8000"),
             cors_origins=[o for o in _env("CORS_ORIGINS").split(",") if o],
             supabase_url=_env("SUPABASE_URL"),
+            supabase_anon_key=_env("SUPABASE_ANON_KEY"),
             supabase_jwt_secret=_env("SUPABASE_JWT_SECRET"),
             supabase_service_role_key=_env("SUPABASE_SERVICE_ROLE_KEY"),
             redis_url=_env("REDIS_URL"),
+            llm_provider=_env("LLM_PROVIDER", "auto").lower(),
             llm_gateway_url=_env("LLM_GATEWAY_URL"),
             llm_api_key=_env("LLM_API_KEY"),
             llm_model_default=_env("LLM_MODEL_DEFAULT"),
             llm_model_eval=_env("LLM_MODEL_EVAL"),
             llm_model_premium=_env("LLM_MODEL_PREMIUM"),
             llm_failover_models=[m for m in _env("LLM_FAILOVER_MODELS").split(",") if m],
+            foundry_project_endpoint=_env("FOUNDRY_PROJECT_ENDPOINT"),
+            foundry_agent_name=_env("FOUNDRY_AGENT_NAME"),
             groq_api_key=_env("GROQ_API_KEY"),
             elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
             azure_speech_key=_env("AZURE_SPEECH_KEY"),
@@ -89,18 +101,27 @@ class Settings:
             piper_cmd=_env("PIPER_CMD"),
             piper_model_dir=_env("PIPER_MODEL_DIR"),
             revenuecat_webhook_secret=_env("REVENUECAT_WEBHOOK_SECRET"),
-            n8n_base_url=_env("N8N_BASE_URL"),
+            stripe_webhook_secret=_env("STRIPE_WEBHOOK_SECRET"),
+            n8n_base_url=_env("N8N_BASE_URL", "https://n8n.reglerproductions.com"),
             n8n_webhook_secret=_env("N8N_WEBHOOK_SECRET"),
+            learni_brevo_sender_email=_env("LEARNI_BREVO_SENDER_EMAIL"),
             content_dir=Path(_env("CONTENT_DIR") or REPO_ROOT / "content"),
+            local_auth_db=Path(_env("LOCAL_AUTH_DB") or str(REPO_ROOT / "var" / "learni_local_users.json")),
             flag_overrides=flags,
         )
 
     def missing_keys(self) -> list[str]:
         """Klare Warnliste beim Start (kein Absturz, Mocks springen ein)."""
+        gateway_ready = self.llm_provider in {"auto", "gateway"} and self.llm_gateway_url and self.llm_api_key and self.llm_model_default
+        foundry_ready = self.llm_provider == "foundry_voice" and self.foundry_project_endpoint and self.foundry_agent_name
+        llm_ready = self.llm_provider == "mock" or gateway_ready or foundry_ready
+        llm_missing = "FOUNDRY_PROJECT_ENDPOINT + FOUNDRY_AGENT_NAME (Foundry Voice Agent → Mock-Tutor)" if self.llm_provider == "foundry_voice" else "LLM_GATEWAY_URL + LLM_API_KEY + LLM_MODEL_DEFAULT (LLM → Mock-Tutor)"
         checks = {
-            "SUPABASE_URL / SUPABASE_JWT_SECRET (Auth, Persistenz -> MemoryStore/Dev-Auth)": self.supabase_url and self.supabase_jwt_secret,
-            "LLM_GATEWAY_URL + LLM_API_KEY + LLM_MODEL_DEFAULT (LLM -> Mock-Tutor)": self.llm_gateway_url and self.llm_api_key and self.llm_model_default,
-            "GROQ_API_KEY (STT -> Mock-STT)": self.groq_api_key,
+            "SUPABASE_URL / SUPABASE_JWT_SECRET / SUPABASE_SERVICE_ROLE_KEY (Auth und Persistenz)": self.supabase_url and self.supabase_jwt_secret and self.supabase_service_role_key,
+            "SUPABASE_ANON_KEY (Password-Pruefung fuer E-Mail-MFA)": self.supabase_anon_key,
+            "N8N_WEBHOOK_SECRET / LEARNI_BREVO_SENDER_EMAIL (E-Mail-MFA-Mailversand)": self.n8n_base_url and self.n8n_webhook_secret and self.learni_brevo_sender_email,
+            llm_missing: llm_ready,
+            "GROQ_API_KEY or ELEVENLABS_API_KEY (STT -> Mock-STT)": self.groq_api_key or self.elevenlabs_api_key,
             "AZURE_SPEECH_KEY (TTS/Aussprache -> lokaler/Mock-TTS)": self.azure_speech_key,
             "REVENUECAT_WEBHOOK_SECRET (Webhook deaktiviert)": self.revenuecat_webhook_secret,
         }

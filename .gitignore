@@ -43,6 +43,7 @@ supabase/.branches/
 supabase/.temp/
 
 # Generated audio / caches / local data
+var/
 .audio-cache/
 *.wav
 !apps/mobile/assets/sfx/*.wav

@@ -208,6 +208,7 @@ class Service:
                              H.is_decidable(ex_type), turn["say"], "draft")
         ex["source"] = "llm"
         ex["content"] = {"options": turn.get("options", [])} if ex_type == "multiple_choice" else {"target_text": turn.get("expected_answer") or ""}
+        ex["prompt"]["translation"] = turn.get("translation")
         ex["prompt"]["hint"] = turn.get("hint")
         ex["expected_answer"] = turn.get("expected_answer")
         self._issue(user_id, ex)

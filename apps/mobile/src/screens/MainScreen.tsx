@@ -76,7 +76,8 @@ export function MainScreen({ navigation }: Props) {
       setSubtitle({ text: p.text, translation: null });
       lastSpoken.current = { text: p.text, url: p.audio_url };
       avatar.speak(p.visemes, p.emotion);
-      say(p.text, p.audio_url);
+      // Mock-TTS ist nur ein Testton; die Gerätestimme spricht den Antworttext aus.
+      say(p.text, p.mock ? null : p.audio_url);
     });
     const off2 = bus.on("answer.evaluated", (e) => avatar.setEmotion(e.payload.correct ? "happy" : "encouraging"));
     const off3 = bus.on("level.up", () => avatar.setEmotion("celebrate"));
@@ -134,7 +135,12 @@ export function MainScreen({ navigation }: Props) {
     async start() {
       if (!user?.profile.consents.voice_processing) { navigation.navigate("Consent", { mode: "voice" }); return; }
       stopPlayback(); stopLocalSpeech(); avatar.cancel(); setSpeaking(false); // Barge-in
-      await rec.start(!!settings?.auto_vad);
+      const started = await rec.start(!!settings?.auto_vad);
+      if (!started && rec.permission === "denied") {
+        setHint(t("main.micDenied"));
+        setTimeout(() => setHint(null), 4000);
+      }
+      return started;
     },
     async stop() { await sendClip(await rec.stop()); },
   }), [rec, user, navigation, avatar, settings?.auto_vad, sendClip]);

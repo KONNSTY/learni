@@ -218,20 +218,12 @@ export interface Exercise {
  */
 export interface LLMTurn {
   say: string;
-  exercise_type:
-    | "multiple_choice"
-    | "matching"
-    | "fill_blank"
-    | "listen_pick"
-    | "speak_repeat"
-    | "word_order"
-    | "roleplay"
-    | "flashcard"
-    | "none";
+  exercise_type: "multiple_choice" | "speak_repeat" | "flashcard" | "none";
   /**
    * @maxItems 8
    */
   options?: string[];
-  expected_answer: string | unknown[] | null;
+  expected_answer: string | null;
   hint?: string | null;
+  translation?: string | null;
 }

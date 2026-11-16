@@ -19,6 +19,7 @@ class AuthUser:
     email: str | None = None
     is_dev: bool = False
     email_verified: bool | None = None  # None = kein E-Mail-Login (Apple/Google/anonym) oder Dev
+    session_id: str | None = None
 
 
 def verify_token(token: str, settings: Settings) -> AuthUser:
@@ -41,9 +42,10 @@ def verify_token(token: str, settings: Settings) -> AuthUser:
         uuid.UUID(str(claims["sub"]))
     except ValueError:
         raise HTTPException(401, "invalid token") from None
-    meta = claims.get("user_metadata") or {}
-    verified = meta.get("email_verified") if claims.get("email") and (claims.get("app_metadata") or {}).get("provider") == "email" else None
-    return AuthUser(str(claims["sub"]).lower(), claims.get("email"), False, verified)
+    # Authorization must never depend on user-editable raw_user_meta_data.
+    provider = (claims.get("app_metadata") or {}).get("provider")
+    verified = claims.get("email_verified") if claims.get("email") and provider == "email" else None
+    return AuthUser(str(claims["sub"]).lower(), claims.get("email"), False, verified, claims.get("session_id"))
 
 
 def current_user(request: Request) -> AuthUser:
@@ -52,6 +54,10 @@ def current_user(request: Request) -> AuthUser:
     if scheme.lower() != "bearer" or not token:
         raise HTTPException(401, "missing bearer token")
     user = verify_token(token.strip(), request.app.state.settings)
+    if not user.is_dev and user.email_verified is not None:
+        allowed = getattr(request.app.state.store, "email_mfa_session_allowed", None)
+        if not user.session_id or allowed is None or not allowed(user.session_id, user.user_id):
+            raise HTTPException(401, "email session not authorized")
     # Feature-Flag (Standard aus): E-Mail-Verifikationszwang fuer E-Mail-Logins
     if request.app.state.cfg.flag("require_email_verification") and user.email_verified is False:
         raise HTTPException(403, "email_not_verified")

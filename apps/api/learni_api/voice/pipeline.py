@@ -27,6 +27,7 @@ from ..guardrails import (
     validate_llm_turn,
     wrap_user_text,
 )
+from ..prompts import curriculum_summary
 from ..providers.base import ProviderError
 from .tts_cache import TTSCache
 
@@ -261,21 +262,34 @@ class VoicePipeline:
         max_out = int(self.cfg.get("llm", "max_output_tokens", default=220))
         vocab = sorted(self.lib.vocabulary_whitelist(inp.language, inp.level))
         system = self.prompts.system_prompt(language=inp.language, level=inp.level, ui_language=inp.ui_language,
-                                            tutor_profile=inp.tutor_profile, scenario_id=inp.scenario_id, vocabulary=vocab)
+                                            tutor_profile=inp.tutor_profile, scenario_id=inp.scenario_id, vocabulary=vocab,
+                                            curriculum_context=curriculum_summary(self.lib, inp.language, inp.level))
         history = self.buffer.get(inp.user_id, inp.language)
         messages = [*history, {"role": "user", "content": wrap_user_text(cap_tokens(transcript, int(self.cfg.get("llm", "max_input_tokens", default=600))))}]
         tier = "premium" if inp.tier == "pro" and inp.premium_stt else "default"
         cost, mock = 0.0, False
+        rejected_words: list[str] = []
         for attempt in range(2):
             try:
-                res = await self._timed("llm", timings, self.p.llm.complete(system, messages, max_tokens=max_out, model_tier=tier))
+                attempt_system = system
+                if rejected_words:
+                    before, marker, after = system.partition("\n# Ausgabeformat")
+                    correction = (
+                        "\n\nKorrektur vor der Ausgabe: Die vorherige Antwort enthielt nicht freigegebene Wörter. "
+                        "Formuliere sie kurz neu und verwende für `say` ausschließlich Wörter aus dem Vokabel-Auszug. "
+                        f"Vermeide insbesondere: {', '.join(rejected_words[:12])}."
+                    )
+                    attempt_system = before + correction + (marker + after if marker else "")
+                res = await self._timed("llm", timings, self.p.llm.complete(attempt_system, messages, max_tokens=max_out, model_tier=tier))
                 cost += res.cost_cents
                 mock = mock or res.mock
                 turn = validate_llm_turn(res.text)
                 if turn["exercise_type"] not in LLM_TURN_TYPES_ALLOWED:
                     turn["exercise_type"] = "none"
-                if not res.mock and check_vocab(turn["say"], set(vocab), inp.level):
-                    raise GuardrailError("vocab", "outside level whitelist")
+                if not res.mock:
+                    rejected_words = check_vocab(turn["say"], set(vocab), inp.level)
+                    if rejected_words:
+                        raise GuardrailError("vocab", "outside level whitelist")
                 return turn, cost, mock
             except (GuardrailError, ProviderError, OSError) as e:
                 log.warning("llm turn attempt %s failed: %s", attempt, getattr(e, "code", type(e).__name__))
@@ -283,7 +297,14 @@ class VoicePipeline:
 
 
 def _redirect(language: str) -> str:
-    return {"es": "Volvamos a practicar. ¿Repetimos una frase?", "fr": "Revenons à l'exercice. On répète une phrase ?", "en": "Let's get back to practicing. Shall we repeat a sentence?"}.get(language, "Let's practice. Repeat after me: hello.")
+    return {
+        "en": "Let's get back to practicing. Shall we repeat a sentence?",
+        "es": "Volvamos a practicar. ¿Repetimos una frase?",
+        "fr": "Revenons à l'exercice. On répète une phrase ?",
+        "hr": "Vratimo se vježbanju. Hoćemo li ponoviti jednu rečenicu?",
+        "id": "Ayo kembali berlatih. Mau mengulang satu kalimat?",
+        "tr": "Alıştırmaya geri dönelim. Bir cümleyi tekrar edelim mi?",
+    }.get(language, "Let's get back to practicing. Shall we repeat a sentence?")
 
 
 def _estimate_visemes(sent: str, offset: int) -> list[dict[str, int]]:

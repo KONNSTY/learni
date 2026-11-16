@@ -5,6 +5,7 @@ nie Client-Eingaben als Tabellen- oder Spaltennamen (Tabellen stammen aus KEYS).
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -74,3 +75,35 @@ class PostgrestStore:
         r = self.http.delete(f"{self.base}/auth/v1/admin/users/{user_id}", headers=self._h())
         if r.status_code not in (200, 204, 404):
             r.raise_for_status()
+
+    def get_auth_user_email(self, user_id: str) -> str | None:
+        """Read the canonical account email from Supabase Auth without duplicating PII in public profiles."""
+        r = self.http.get(f"{self.base}/auth/v1/admin/users/{user_id}", headers=self._h())
+        if r.status_code == 404:
+            return None
+        r.raise_for_status()
+        email = r.json().get("email")
+        return email if isinstance(email, str) else None
+
+    def email_mfa_session_allowed(self, session_id: str, user_id: str) -> bool:
+        r = self.http.get(
+            f"{self.base}/rest/v1/email_mfa_sessions",
+            params={
+                "session_id": f"eq.{session_id}",
+                "user_id": f"eq.{user_id}",
+                "expires_at": f"gt.{datetime.now(UTC).isoformat()}",
+                "select": "session_id",
+                "limit": "1",
+            },
+            headers=self._h(),
+        )
+        r.raise_for_status()
+        return bool(r.json())
+
+    def authorize_email_mfa_session(self, session_id: str, user_id: str) -> None:
+        r = self.http.post(
+            f"{self.base}/rest/v1/rpc/authorize_email_mfa_session",
+            json={"p_session_id": session_id, "p_user_id": user_id},
+            headers=self._h(),
+        )
+        r.raise_for_status()

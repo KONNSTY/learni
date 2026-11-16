@@ -203,9 +203,10 @@ def test_rate_limiter_token_bucket():
 def test_n8n_signed_request_and_noop_without_config():
     s = Settings(n8n_base_url="https://8.8.8.8", n8n_webhook_secret="topsecret")
     url, headers, body = n8n.build_request(s, "user.deleted", {"id": "x"}, now=1000)
-    assert url.endswith("/webhook/learni-user-deleted") and headers["X-Learni-Timestamp"] == "1000"
+    assert url.endswith("/webhook/learni-account-mail") and headers["X-Learni-Timestamp"] == "1000"
     assert headers["X-Learni-Signature"] == security.sign("topsecret", "1000", body)
-    assert "topsecret" not in body.decode() and "topsecret" not in json.dumps(headers)
+    assert headers["Authorization"] == "Bearer topsecret"
+    assert "topsecret" not in body.decode()
     with pytest.raises(RuntimeError):
         n8n.build_request(Settings(), "x", {})
     import asyncio

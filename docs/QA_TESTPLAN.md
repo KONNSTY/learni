@@ -30,7 +30,7 @@ BASE_URL=http://localhost:8098 node e2e/flow.mjs && BASE_URL=http://localhost:80
 ```
 **Integrationstest Client ↔ echtes Backend (Mock-Provider, Dev-Auth, MemoryStore):**
 ```bash
-cd apps/api && APP_ENV=dev CORS_ORIGINS=http://localhost:8097 uvicorn learni_api.main:app --port 8000 &
+cd apps/api && APP_ENV=dev CORS_ORIGINS=http://localhost:8097 SUPABASE_URL= SUPABASE_SERVICE_ROLE_KEY= uvicorn learni_api.main:app --env-file .env --port 8000 &
 cd apps/mobile && EXPO_PUBLIC_API_URL=http://localhost:8000 EXPO_PUBLIC_API_MODE=http npx expo export --platform web --clear --output-dir /tmp/learni-web-http
 (cd /tmp/learni-web-http && python3 -m http.server 8097 &)
 BASE_URL=http://localhost:8097 node e2e/flow.mjs

@@ -23,16 +23,17 @@ Ohne API-Keys laufen alle KI-Pfade mit **Mocks** (deterministischer Test-Tutor, 
 ```bash
 cd apps/mobile && npm install
 npx expo start            # QR-Code mit der Kamera scannen (Expo Go)
+# Browser-Vorschau: npx expo start --web --port 8097
 ```
 Standard: lokaler Mock-Modus, kein Backend nötig (`EXPO_PUBLIC_API_MODE=mock`). Native Module (Rive, AdMob, RevenueCat) brauchen einen Dev Build; in Expo Go greifen Mock-Fallbacks (siehe `docs/SETUP_ANLEITUNG.md`, Abschnitt Dev Client).
 
 **Backend lokal (optional, Gerät per LAN-IP):**
 ```bash
-cd apps/api && python -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'
-cp .env.example .env      # Werte bleiben leer -> Mocks
-uvicorn learni_api.main:app --host 0.0.0.0 --port 8000
-# App: EXPO_PUBLIC_API_URL=http://<LAN-IP>:8000  (dann api-mode=http)
+cp apps/api/.env.example apps/api/.env  # nur beim ersten Setup; eine bestehende .env nicht überschreiben
+./scripts/run_local_prototype_api.sh
+# Mobile: EXPO_PUBLIC_API_URL=http://<LAN-IP>:8000 (im selben WLAN)
 ```
+Das Skript lädt `apps/api/.env`, startet den lokalen Dev-Modus mit MemoryStore und kopiert API-Code sowie Content in den lokalen Rechner-Cache. Die lokale Nutzerdatenbank liegt unter `var/` und wird nicht versioniert. Supabase bleibt für den lokalen Prototyp deaktiviert; produktive Starts müssen Supabase separat korrekt konfigurieren.
 
 ## Tests
 ```bash
@@ -50,7 +51,9 @@ python scripts/smoketest_providers.py      # nach Eintragen der Keys (siehe docs
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` | `apps/mobile/.env` | **öffentlich**, Anon-Key darf im Client stehen |
 | `EXPO_PUBLIC_REVENUECAT_IOS_KEY`, `EXPO_PUBLIC_ADMOB_*` | `apps/mobile/.env` | öffentliche SDK-Keys / Anzeigen-IDs |
 | `SUPABASE_JWT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` | `apps/api/.env` | **nur Server** |
+| `LLM_PROVIDER` | `apps/api/.env` | `auto` (Gateway), `gateway`, `foundry_voice` oder `mock` |
 | `LLM_GATEWAY_URL`, `LLM_API_KEY`, `LLM_MODEL_*` | `apps/api/.env` | LLM über LiteLLM/OpenRouter |
+| `FOUNDRY_PROJECT_ENDPOINT`, `FOUNDRY_AGENT_NAME` | `apps/api/.env` | Foundry-Agent serverseitig über Microsoft Entra ID |
 | `GROQ_API_KEY`, `ELEVENLABS_API_KEY` | `apps/api/.env` | STT |
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | `apps/api/.env` | TTS + Aussprachebewertung |
 | `REVENUECAT_WEBHOOK_SECRET` | `apps/api/.env` | Webhook-Signatur |

@@ -42,11 +42,15 @@ Zugang immer über ein OpenAI-kompatibles Gateway mit Failover (LiteLLM-Proxy se
 4. Test: `python scripts/smoketest_providers.py --only llm` (prüft Schema-Konformität und gibt Latenz/Kosten je Tier aus). Vergleich der Modelle: `python scripts/bakeoff.py --language es --models a,b`.
 5. Fallstricke: Nicht jedes Modell unterstützt `response_format=json_object` – notfalls im Adapter entfernen; die Schema-Validierung fängt Fehler trotzdem ab. Kosten pro Aufruf kommen aus dem LiteLLM-Header `x-litellm-response-cost`, sonst aus `costs.llm_cents_per_1k_tokens` in `remote_config.json` (Preis prüfen).
 
+**Kleinstes Setup für den Prototyp:** Groq kann denselben API-Key für Whisper-STT und das OpenAI-kompatible LLM-Gateway verwenden. Dann `LLM_GATEWAY_URL=https://api.groq.com/openai/v1`, `LLM_API_KEY` gleich `GROQ_API_KEY` und `LLM_MODEL_DEFAULT=openai/gpt-oss-20b` setzen. Das Modell unterstützt den im Adapter verwendeten JSON-Modus. STT wird mit `whisper-large-v3-turbo` aufgerufen. So ist für den Sprachdialog nur ein externer Schlüssel nötig; die verbrauchsabhängige Nutzung ist kostenpflichtig und die aktuellen Anbieterlimits gelten.
+
 ## 3. Groq (STT: Whisper Large v3 Turbo)
 1. console.groq.com → API Keys → neuen Key erzeugen.
 2. `GROQ_API_KEY=<key>` nur in `apps/api/.env`.
 3. Test: `python scripts/smoketest_providers.py --only stt`. Der Sprach-Hint (Lernsprache) wird immer mitgesendet.
 4. Fallstricke: Drittlandtransfer (USA) → `docs/LEGAL_TODO.md`. Stille erzeugt Halluzinationen („Thanks for watching“) – der Filter in `voice/pipeline.py` verwirft sie. Preis pro Stunde in `remote_config.json` prüfen **[UNVERIFIZIERT]**.
+
+Im Web- und nativen App-Testmodus spricht die App Mock-TTS-Antworten mit der Gerätestimme (`expo-speech`) aus; dafür ist kein TTS-Key nötig. Für serverseitige Audiodateien kann `TTS_PROVIDER=azure` plus Azure Speech oder `TTS_PROVIDER=piper` plus installierte Piper-Modelle aktiviert werden.
 
 ## 4. Azure (TTS + Aussprachebewertung)
 1. Azure-Portal → Ressource „Speech“ anlegen, **Region EU** (z. B. `westeurope`).

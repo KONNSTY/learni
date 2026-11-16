@@ -19,6 +19,29 @@ class AuthSyncRequest(Strict):
     region: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")] | None = None  # ISO-Land des Geraets (Geo-Tiering)
 
 
+EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class RegisterRequest(Strict):
+    email: Annotated[str, StringConstraints(max_length=254, pattern=EMAIL_RE)]
+    password: Annotated[str, StringConstraints(min_length=8, max_length=128)]
+
+
+class LoginRequest(Strict):
+    email: Annotated[str, StringConstraints(max_length=254, pattern=EMAIL_RE)]
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class EmailMFARequest(Strict):
+    email: Annotated[str, StringConstraints(max_length=254, pattern=EMAIL_RE)]
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class EmailMFAVerifyRequest(EmailMFARequest):
+    challenge_id: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")
+    code: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+
+
 class SettingsPatch(Strict):
     avatar_voice: bool | None = None
     sfx: bool | None = None

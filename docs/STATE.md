@@ -1,6 +1,6 @@
 # STATE (Loop-Gedächtnis)
 
-**Aktuelle Phase:** 8 abgeschlossen (Abnahme bestanden, soweit ohne Keys/Geräte möglich). Nächster Schritt: Keys eintragen → `scripts/smoketest_providers.py`, Gerätetest, Content-Review.
+**Aktuelle Phase:** 8 abgeschlossen. Der lokale Web-Prototyp läuft über `scripts/run_local_prototype_api.sh` plus `cd apps/mobile && npm run web -- --port 8097`; der Dev-Flow ist bis zur Altersauswahl erreichbar. OpenRouter und ElevenLabs sind lokal konfiguriert und mit je einem minimalen Request bestätigt. Die Supabase-URL löst aktuell nicht auf, deshalb nutzt der lokale Start den MemoryStore. Nächster Schritt: Altersauswahl im Browser, Supabase-Projekt-URL prüfen, danach Gerätetest und Content-Review.
 
 ## Phasenberichte
 | Phase | Ergebnis |

@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import re
 import struct
 import wave
 
@@ -30,6 +31,24 @@ MOCK_DIALOGS: dict[str, list[dict]] = {
         {"say": "Très bien ! Répète : Je voudrais un café.", "exercise_type": "speak_repeat", "expected_answer": "Je voudrais un café", "hint": None},
         {"say": "Parfait ! À bientôt.", "exercise_type": "none", "expected_answer": None, "hint": None},
     ],
+    "hr": [
+        {"say": "Bok! Kako se zoveš?", "exercise_type": "none", "expected_answer": None, "hint": None},
+        {"say": "Drago mi je. Što želiš piti?", "exercise_type": "multiple_choice", "options": ["kava", "automobil", "kuća"], "expected_answer": "kava", "hint": None},
+        {"say": "Odlično! Ponovi: Želim kavu.", "exercise_type": "speak_repeat", "expected_answer": "Želim kavu", "hint": None},
+        {"say": "Super! Vidimo se.", "exercise_type": "none", "expected_answer": None, "hint": None},
+    ],
+    "id": [
+        {"say": "Halo! Siapa namamu?", "exercise_type": "none", "expected_answer": None, "hint": None},
+        {"say": "Senang bertemu denganmu. Kamu mau minum apa?", "exercise_type": "multiple_choice", "options": ["kopi", "mobil", "rumah"], "expected_answer": "kopi", "hint": None},
+        {"say": "Bagus! Ulangi: Saya mau kopi.", "exercise_type": "speak_repeat", "expected_answer": "Saya mau kopi", "hint": None},
+        {"say": "Sampai jumpa!", "exercise_type": "none", "expected_answer": None, "hint": None},
+    ],
+    "tr": [
+        {"say": "Merhaba! Adın ne?", "exercise_type": "none", "expected_answer": None, "hint": None},
+        {"say": "Tanıştığıma memnun oldum. Ne içmek istersin?", "exercise_type": "multiple_choice", "options": ["kahve", "araba", "ev"], "expected_answer": "kahve", "hint": None},
+        {"say": "Harika! Tekrar et: Bir kahve istiyorum.", "exercise_type": "speak_repeat", "expected_answer": "Bir kahve istiyorum", "hint": None},
+        {"say": "Görüşürüz!", "exercise_type": "none", "expected_answer": None, "hint": None},
+    ],
 }
 GENERIC_DIALOG = [
     {"say": "Hello!", "exercise_type": "none", "expected_answer": None, "hint": None},
@@ -44,16 +63,39 @@ class MockLLM:
         self.language_hint = language_hint
 
     async def complete(self, system: str, messages: list[dict[str, str]], *, max_tokens: int, model_tier: str = "default") -> LLMResult:
-        lang = "es"
-        for code in MOCK_DIALOGS:  # Sprache aus dem Systemprompt-Code lesen, sonst Fallback
-            if f"({code})" in system:
-                lang = code
-                break
-        else:
-            lang = self.language_hint if self.language_hint in MOCK_DIALOGS else ""
+        if "Erklärungsmodus: Die App hat diesen Modus ausgewählt" in system:
+            ui = re.search(r"(?m)^- Aktiver UI-Sprachcode für diese Anfrage \(technischer Kontext\): (de|en)$", system)
+            request = messages[-1]["content"] if messages else ""
+            item = re.search(r"„(.+?)“ \(([^)]+)\)", request)
+            if item and ui and ui.group(1) == "de":
+                say = f"„{item.group(1)}“ bedeutet „{item.group(2)}“."
+            elif item:
+                say = f"“{item.group(1)}” means “{item.group(2)}.”"
+            else:
+                say = "Die Erklärung ist gerade nicht verfügbar." if ui and ui.group(1) == "de" else "The explanation is unavailable right now."
+            turn = {"say": say, "exercise_type": "none", "options": [], "expected_answer": None, "hint": None, "translation": None}
+            return LLMResult(json.dumps(turn, ensure_ascii=False), "mock", 0, 0, 0.0, True)
+        active_language = re.search(r"(?m)^- Aktiver Sprachcode für diese Anfrage \(technischer Kontext\): ([a-z]{2,3})$", system)
+        active_ui = re.search(r"(?m)^- Aktiver UI-Sprachcode für diese Anfrage \(technischer Kontext\): (de|en)$", system)
+        lang = active_language.group(1) if active_language else (self.language_hint if self.language_hint in MOCK_DIALOGS else "")
         script = MOCK_DIALOGS.get(lang, GENERIC_DIALOG)
         idx = min(sum(1 for m in messages if m["role"] == "user") - 1, len(script) - 1)
         turn = {k: v for k, v in script[max(idx, 0)].items() if v is not None or k == "expected_answer"}
+        ui_language = active_ui.group(1) if active_ui else "en"
+        if turn["exercise_type"] == "multiple_choice":
+            turn["options"] = ["Kaffee", "Auto", "Haus"] if ui_language == "de" else ["Coffee", "Car", "House"]
+            turn["expected_answer"] = turn["options"][0]
+            turn["hint"] = "Denk an ein Getränk." if ui_language == "de" else "Think of a drink."
+        elif turn["exercise_type"] == "speak_repeat":
+            translations = {
+                "es": {"de": "Ich möchte einen Kaffee.", "en": "I would like a coffee."},
+                "en": {"de": "Ich möchte einen Kaffee.", "en": "I would like a coffee."},
+                "fr": {"de": "Ich möchte einen Kaffee.", "en": "I would like a coffee."},
+                "hr": {"de": "Ich möchte einen Kaffee.", "en": "I would like a coffee."},
+                "id": {"de": "Ich möchte einen Kaffee.", "en": "I would like a coffee."},
+                "tr": {"de": "Ich möchte einen Kaffee.", "en": "I would like a coffee."},
+            }
+            turn["translation"] = translations.get(lang, translations["en"])[ui_language]
         return LLMResult(json.dumps(turn, ensure_ascii=False), "mock", 0, 0, 0.0, True)
 
 

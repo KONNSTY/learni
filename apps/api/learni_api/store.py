@@ -20,10 +20,11 @@ KEYS: dict[str, tuple[str, ...]] = {
     "usage_daily": ("user_id", "day"),
     "issued_exercises": ("user_id", "exercise_id"),
     "analytics_events": ("id",),
+    "billing_webhook_events": ("provider", "event_id"),
     "explanations": ("language", "ui_language", "item_id"),
 }
 SHARED_TABLES = frozenset({"explanations"})  # Inhalte ohne Personenbezug (kein user_id)
-USER_TABLES = tuple(t for t in KEYS if t not in SHARED_TABLES and t != "analytics_events") + ("analytics_events",)
+USER_TABLES = tuple(t for t in KEYS if t not in SHARED_TABLES and t not in {"analytics_events", "billing_webhook_events"}) + ("analytics_events",)
 
 
 class Store(Protocol):
@@ -39,7 +40,14 @@ class MemoryStore:
     def __init__(self) -> None:
         self.tables: dict[str, list[dict[str, Any]]] = {t: [] for t in KEYS}
         self.auth_users_deleted: list[str] = []
+        self.email_mfa_sessions: set[tuple[str, str]] = set()
         self._ids = itertools.count(1)
+
+    def email_mfa_session_allowed(self, session_id: str, user_id: str) -> bool:
+        return (session_id, user_id) in self.email_mfa_sessions
+
+    def authorize_email_mfa_session(self, session_id: str, user_id: str) -> None:
+        self.email_mfa_sessions.add((session_id, user_id))
 
     def _match(self, row: dict[str, Any], filters: dict[str, Any]) -> bool:
         return all(row.get(k) == v for k, v in filters.items())

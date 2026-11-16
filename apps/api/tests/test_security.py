@@ -65,7 +65,9 @@ def test_unhandled_error_returns_generic_500(settings, store):
 
 
 def test_all_v1_routes_require_auth_except_public(client):
-    public = {("GET", "/v1/config"), ("GET", "/v1/languages"), ("POST", "/v1/webhooks/revenuecat"), ("GET", "/v1/audio/{path:path}")}
+    public = {("GET", "/v1/config"), ("GET", "/v1/languages"), ("POST", "/v1/webhooks/revenuecat"), ("GET", "/v1/audio/{path:path}"),
+              ("POST", "/v1/auth/register"), ("POST", "/v1/auth/login"),
+              ("POST", "/v1/auth/email-mfa/start"), ("POST", "/v1/auth/email-mfa/verify")}
     for r in client.app.routes:
         if not getattr(r, "path", "").startswith("/v1"):
             continue

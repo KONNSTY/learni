@@ -19,15 +19,23 @@ def build_request(settings: Settings, event: str, data: dict[str, Any], now: flo
     if not settings.n8n_base_url or not settings.n8n_webhook_secret:
         raise RuntimeError("n8n not configured")
     assert_public_https_url(settings.n8n_base_url)
-    body = json.dumps({"event": event, "data": data}, separators=(",", ":"), sort_keys=True).encode()
+    payload_data = dict(data)
+    if settings.learni_brevo_sender_email:
+        payload_data["sender_email"] = settings.learni_brevo_sender_email
+    body = json.dumps({"event": event, "data": payload_data}, separators=(",", ":"), sort_keys=True).encode()
     ts = str(int(now if now is not None else time.time()))
-    url = f"{settings.n8n_base_url.rstrip('/')}/webhook/learni-{event.replace('.', '-')}"
-    return url, {"Content-Type": "application/json", "X-Learni-Timestamp": ts, "X-Learni-Signature": sign(settings.n8n_webhook_secret, ts, body)}, body
+    url = f"{settings.n8n_base_url.rstrip('/')}/webhook/learni-account-mail"
+    return url, {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {settings.n8n_webhook_secret}",
+        "X-Learni-Timestamp": ts,
+        "X-Learni-Signature": sign(settings.n8n_webhook_secret, ts, body),
+    }, body
 
 
 async def notify(settings: Settings, event: str, data: dict[str, Any], client: httpx.AsyncClient | None = None) -> bool:
     """Best effort. Ohne Konfiguration: no-op (kein Fehler)."""
-    if not settings.n8n_base_url or not settings.n8n_webhook_secret:
+    if not settings.n8n_base_url or not settings.n8n_webhook_secret or not settings.learni_brevo_sender_email:
         return False
     try:
         url, headers, body = build_request(settings, event, data)

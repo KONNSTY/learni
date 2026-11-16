@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "learni-web",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/konstantinregler/Documents/GitHub/learni/apps/mobile && CI=1 npx expo start --web --port 8081"
+      ],
+      "port": 8081
+    },
+    {
+      "name": "learni-expo-mcp",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/konstantinregler/Documents/GitHub/learni/apps/mobile && CI=1 EXPO_UNSTABLE_MCP_SERVER=1 npx expo start --web --port 8082"
+      ],
+      "port": 8082
+    }
+  ]
+}

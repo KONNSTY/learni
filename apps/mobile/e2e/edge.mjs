@@ -27,7 +27,7 @@ const helpers = (page) => {
 };
 async function onboard(page, h, { adaptive = false } = {}) {
   await page.goto(BASE);
-  await h.visible("login-apple", 60000); await h.click("login-apple");
+  await h.visible("login-local", 60000); await h.click("login-local");
   await h.click("ai-ok"); await h.click("language-es");
   await h.click("age-18_plus"); await h.click("age-continue");
   await h.click("consent-accept");
