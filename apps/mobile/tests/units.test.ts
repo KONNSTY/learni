@@ -67,6 +67,8 @@ describe("chunked secure storage", () => {
     await s.removeItem("sb-session");
     expect(m.size).toBe(0);
     expect(await s.getItem("missing")).toBeNull();
+    m.set("bad.n", "999999");
+    expect(await s.getItem("bad")).toBeNull();
   });
 });
 

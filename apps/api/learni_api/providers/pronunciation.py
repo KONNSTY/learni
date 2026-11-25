@@ -7,7 +7,7 @@ import json
 
 import httpx
 
-from .base import PronResult, ProviderError
+from .base import PronResult, ProviderError, require_speech_region
 
 
 class AzurePronunciation:
@@ -26,7 +26,7 @@ class AzurePronunciation:
         locale = self.locales.get(language)
         if not locale:
             raise ProviderError(f"no locale for {language}")
-        url = f"https://{self.region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1"
+        url = f"https://{require_speech_region(self.region)}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1"
         r = await self.client.post(url, params={"language": locale, "format": "detailed"}, content=audio,
                                    headers={"Ocp-Apim-Subscription-Key": self.key, "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000",
                                             "Pronunciation-Assessment": self.header(reference_text), "Accept": "application/json"})

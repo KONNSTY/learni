@@ -200,6 +200,57 @@ def test_rate_limiter_token_bucket():
     assert rl.allow("other", "b", 1.0, 3)
 
 
+def test_env_file_does_not_override_process_environment(monkeypatch, tmp_path):
+    import os
+
+    from learni_api import config
+
+    monkeypatch.delenv("LEARNI_SKIP_DOTENV", raising=False)
+    monkeypatch.setenv("APP_ENV", "prod")
+    envf = tmp_path / ".env"
+    envf.write_text('APP_ENV=dev                       # dev | prod\nGROQ_API_KEY=from-file\nQUOTED="keep # this"\n# comment\nexport FLAG_CAPTCHA=true\nBAD KEY=nope\n', encoding="utf-8")
+    monkeypatch.setattr(config, "env_files", lambda: [envf])
+    s = Settings.from_env()
+    assert s.app_env == "prod" and s.groq_api_key == "from-file" and s.flag_overrides.get("captcha") is True
+    assert os.environ["QUOTED"] == "keep # this"
+    monkeypatch.setenv("LEARNI_SKIP_DOTENV", "1")
+
+
+def test_redis_limiter_sets_ttl_when_missing():
+    class _Redis:
+        def __init__(self):
+            self.n = 0
+            self.expired = None
+
+        def incr(self, _k):
+            self.n += 1
+            return self.n
+
+        def ttl(self, _k):
+            return -1
+
+        def expire(self, _k, window):
+            self.expired = window
+
+    client = _Redis()
+    client.n = 4  # key already incremented and its TTL was lost
+    limiter = security.RedisRateLimiter(client)
+    assert limiter.allow("user", "voice", 1.0, 3) is False
+    assert client.expired == 3
+
+
+def test_memory_store_refuses_unfiltered_delete(store):
+    store.upsert("profiles", {"user_id": "u", "native_language": "de", "ui_language": "de"})
+    with pytest.raises(ValueError):
+        store.delete("profiles")
+    assert store.get("profiles", user_id="u") is not None
+
+
+def test_n8n_rejects_event_names_that_change_the_path():
+    with pytest.raises(ValueError):
+        n8n.build_request(Settings(n8n_base_url="https://8.8.8.8", n8n_webhook_secret="s"), "../admin", {})
+
+
 def test_n8n_signed_request_and_noop_without_config():
     s = Settings(n8n_base_url="https://8.8.8.8", n8n_webhook_secret="topsecret")
     url, headers, body = n8n.build_request(s, "user.deleted", {"id": "x"}, now=1000)
@@ -295,19 +346,22 @@ def test_kpi_report_covers_required_kpis():
 def test_redis_rate_limiter_fixed_window_and_fallback():
     class FakeRedis:
         def __init__(self):
-            self.d, self.ttl = {}, {}
+            self.d, self.ttls = {}, {}
 
         def incr(self, k):
             self.d[k] = self.d.get(k, 0) + 1
             return self.d[k]
 
         def expire(self, k, s):
-            self.ttl[k] = s
+            self.ttls[k] = s
+
+        def ttl(self, k):
+            return self.ttls.get(k, -1)
 
     r = FakeRedis()
     rl = security.RedisRateLimiter(r)
     assert [rl.allow("u", "b", 1.0, 3) for _ in range(5)] == [True, True, True, False, False]
-    assert rl.allow("other", "b", 1.0, 3) and list(r.ttl.values())[0] == 3
+    assert rl.allow("other", "b", 1.0, 3) and list(r.ttls.values())[0] == 3
 
     class Broken:
         def incr(self, k):

@@ -1,9 +1,13 @@
 """Request-Modelle (Pydantic). Spiegeln packages/contracts/openapi.yaml; `extra=forbid` gegen Mass-Assignment."""
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+EXERCISE_ID = r"^ex_[A-Za-z0-9_-]{1,64}$"
+EXERCISE_ID_RE = re.compile(EXERCISE_ID)
 
 Lang = Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}(-[A-Z]{2})?$")]
 
@@ -62,9 +66,20 @@ class NextExerciseRequest(Strict):
 
 class AnswerRequest(Strict):
     language: Lang
-    answer: str | list[str] = Field(max_length=2000)
+    answer: str | list[str]
     response_ms: int | None = Field(default=None, ge=0, le=600000)
-    pronunciation_score: float | None = Field(default=None, ge=0, le=100)
+    pronunciation_score: float | None = Field(default=None, ge=0, le=100)  # accepted, not used for grading
+
+    @field_validator("answer")
+    @classmethod
+    def _bound_answer(cls, value: str | list[str]) -> str | list[str]:
+        if isinstance(value, str):
+            if len(value) > 2000:
+                raise ValueError("answer too long")
+            return value
+        if len(value) > 40 or any(len(part) > 200 for part in value):
+            raise ValueError("answer too long")
+        return value
 
 
 class LessonCompleteRequest(Strict):
@@ -81,7 +96,7 @@ class VoiceTurnRequest(Strict):
     audio_mime: Literal["audio/wav", "audio/mp4", "audio/mpeg", "audio/webm", "audio/ogg"] = "audio/wav"
     text: str | None = Field(default=None, max_length=500)
     slow: bool = False
-    exercise_id: str | None = Field(default=None, max_length=80)
+    exercise_id: str | None = Field(default=None, pattern=EXERCISE_ID)
     scenario_id: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,40}$")
 
 
@@ -89,6 +104,13 @@ class AnalyticsEvent(Strict):
     name: Literal["app_open", "trial_start", "trial_converted", "purchase", "ad_impression", "lesson_complete", "voice_turn", "error", "paywall_shown"]
     language: Lang | None = None
     props: dict[str, str | int | float | bool | None] = Field(default_factory=dict, max_length=20)
+
+    @field_validator("props")
+    @classmethod
+    def _bound_props(cls, value: dict[str, str | int | float | bool | None]) -> dict[str, str | int | float | bool | None]:
+        if any(len(key) > 40 or (isinstance(item, str) and len(item) > 500) for key, item in value.items()):
+            raise ValueError("prop too long")
+        return value
 
 
 class DevMembership(Strict):

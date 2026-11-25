@@ -18,8 +18,13 @@ export function createHttpApi(baseUrl: string, getToken: TokenProvider, fetchImp
       const res = await fetchImpl(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctrl.signal });
       if (res.status === 204) return undefined as T;
       const text = await res.text();
-      const data = text ? JSON.parse(text) : undefined;
+      let data: { detail?: unknown } | undefined;
+      if (text) {
+        try { data = JSON.parse(text) as { detail?: unknown }; }
+        catch { data = undefined; }
+      }
       if (!res.ok) throw new ApiError(res.status, typeof data?.detail === "string" ? data.detail : "request failed");
+      if (text && data === undefined) throw new ApiError(res.status, "invalid response");
       return data as T;
     } catch (e) {
       if (e instanceof ApiError) throw e;

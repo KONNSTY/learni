@@ -19,8 +19,20 @@ MAX_BODY_BYTES = 6 * 1024 * 1024  # Audio-Turn (~30 s WAV 16 kHz mono ~ 1 MB als
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         length = request.headers.get("content-length")
-        if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+        if length is not None and (not length.isdigit() or len(length) > 8 or int(length) > MAX_BODY_BYTES):
             return JSONResponse({"detail": "payload too large"}, status_code=413)
+        if hasattr(request, "_body"):
+            if len(request._body) > MAX_BODY_BYTES:
+                return JSONResponse({"detail": "payload too large"}, status_code=413)
+        else:
+            chunks: list[bytes] = []
+            size = 0
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_BODY_BYTES:
+                    return JSONResponse({"detail": "payload too large"}, status_code=413)
+                chunks.append(chunk)
+            request._body = b"".join(chunks)
         resp = await call_next(request)
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
@@ -66,10 +78,11 @@ class RedisRateLimiter:
         window = max(1, int(burst / max(rate, 0.001)))
         k = f"{self.prefix}:{bucket}:{key}"
         try:
-            n = self.client.incr(k)
-            if n == 1:
+            n = int(self.client.incr(k))
+            # INCR without a following EXPIRE would pin the key forever and lock the caller out.
+            if n == 1 or int(self.client.ttl(k)) < 0:
                 self.client.expire(k, window)
-            return int(n) <= burst
+            return n <= burst
         except Exception:  # noqa: BLE001 - jeder Redis-Fehler -> lokaler Fallback
             return self.fallback.allow(key, bucket, rate, burst)
 
@@ -84,7 +97,11 @@ def enforce(request: Request, user_key: str, bucket: str = "default") -> None:
 
 
 def safe_compare(a: str, b: str) -> bool:
-    return hmac.compare_digest(a.encode(), b.encode())
+    try:
+        left, right = a.encode(), b.encode()
+    except UnicodeError:
+        return False
+    return hmac.compare_digest(left, right)
 
 
 def sign(secret: str, timestamp: str, body: bytes) -> str:

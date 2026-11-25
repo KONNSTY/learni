@@ -1,8 +1,11 @@
 """Provider-Interfaces. Per Config austauschbar; Mock-Adapter springen ein, wenn Keys fehlen."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+
+_SPEECH_REGION = re.compile(r"^[a-z0-9]{1,32}$")
 
 
 @dataclass
@@ -72,3 +75,10 @@ class PronunciationProvider(Protocol):
 
 class ProviderError(Exception):
     pass
+
+
+def require_speech_region(region: str) -> str:
+    """Azure region is interpolated into the request host. Only a single DNS label is allowed."""
+    if not _SPEECH_REGION.fullmatch(region):
+        raise ProviderError("invalid speech region")
+    return region

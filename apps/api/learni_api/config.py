@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -10,6 +11,51 @@ from typing import Any
 
 PKG_DIR = Path(__file__).parent
 REPO_ROOT = PKG_DIR.parent.parent.parent
+
+
+_ENV_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def env_files() -> list[Path]:
+    """Local env files. Existing process environment always wins; values are never logged."""
+    pkg = Path(__file__).resolve().parent.parent / ".env"
+    cwd = Path.cwd() / ".env"
+    out: list[Path] = []
+    for path in (cwd, pkg):
+        resolved = path.resolve()
+        if resolved not in out:
+            out.append(resolved)
+    return out
+
+
+def apply_env_file(path: Path) -> None:
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        key, sep, val = line.partition("=")
+        if not sep:
+            continue
+        key = key.strip()
+        if not _ENV_KEY.fullmatch(key) or key in os.environ:
+            continue
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
+            val = val[1:-1]
+        elif " #" in val:
+            val = val.split(" #", 1)[0].rstrip()
+        os.environ[key] = val
+
+
+def load_local_env() -> None:
+    if os.environ.get("LEARNI_SKIP_DOTENV") == "1":
+        return
+    for path in env_files():
+        apply_env_file(path)
 
 
 def _env(name: str, default: str = "") -> str:
@@ -62,6 +108,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
+        load_local_env()
         flags = {}
         for key in ("bot_protection", "captcha", "require_email_verification", "login_rate_limits"):
             v = _flag("FLAG_" + key.upper(), False)

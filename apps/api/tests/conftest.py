@@ -28,6 +28,7 @@ def _clean_env(monkeypatch, tmp_path):
         if k.startswith(("SUPABASE_", "LLM_", "GROQ_", "ELEVENLABS_", "AZURE_", "REVENUECAT_", "N8N_", "PIPER_", "FLAG_", "TTS_")):
             monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("AUDIO_CACHE_DIR", str(tmp_path / "audio"))
+    monkeypatch.setenv("LEARNI_SKIP_DOTENV", "1")
 
 
 @pytest.fixture(autouse=True)

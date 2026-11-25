@@ -91,7 +91,7 @@ export function createLocalApi(opts: { kv?: KV; now?: () => Date } = {}): Learni
       if (p.ui_language) pr.ui_language = p.ui_language;
       if (p.settings) pr.settings = { ...pr.settings, ...p.settings } as typeof pr.settings;
       if (p.consents) pr.consents = { ...pr.consents, ...p.consents } as typeof pr.consents;
-      if (pr.age_bracket === "under_16") pr.consents.personalized_ads = false;
+      if (pr.age_bracket === "under_16" || pr.age_bracket === "16_17") pr.consents.personalized_ads = false;
       await save(); return clone(pr);
     },
     async onboarding(i: OnboardingInput) {

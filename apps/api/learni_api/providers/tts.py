@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import io
+import uuid
 import wave
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 import httpx
 
-from .base import ProviderError, TTSResult
+from .base import ProviderError, TTSResult, require_speech_region
 from .visemes import text_to_visemes
 
 
@@ -29,7 +30,7 @@ class AzureTTS:
 
     @property
     def url(self) -> str:
-        return f"https://{self.region}.tts.speech.microsoft.com/cognitiveservices/v1"
+        return f"https://{require_speech_region(self.region)}.tts.speech.microsoft.com/cognitiveservices/v1"
 
     def ssml(self, text: str, voice: str, locale: str, speed: float) -> str:
         rate = f"{int(round((speed - 1.0) * 100)):+d}%"
@@ -85,7 +86,7 @@ class PiperTTS:
         model = self.model_dir / f"{name}.onnx" if name else None
         if not model or not model.exists():
             raise ProviderError(f"no piper model for {language}")
-        out = self.model_dir / f".tmp-{abs(hash((text, language, speed)))}.wav"
+        out = self.model_dir / f".tmp-{uuid.uuid4().hex}.wav"
         proc = await asyncio.create_subprocess_exec(self.cmd, "--model", str(model), "--length_scale", str(round(1 / max(speed, 0.25), 3)),
                                                     "--output_file", str(out), stdin=asyncio.subprocess.PIPE,
                                                     stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)

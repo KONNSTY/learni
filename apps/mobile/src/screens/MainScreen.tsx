@@ -120,9 +120,9 @@ export function MainScreen({ navigation }: Props) {
       bus.emitAll(r.events);
       track("voice_turn", { total_ms: Math.round(r.latency_ms?.total ?? 0) });
       if (ex?.type === "speak_repeat") {
-        const score = r.pronunciation?.overall ?? 0;
-        pronRef.current = r.pronunciation ? { score, words: r.pronunciation.words } : null;
-        await submit(r.transcript || ex.content.target_text || "", { pronunciation_score: score });
+        const score = r.pronunciation?.overall;
+        pronRef.current = r.pronunciation ? { score: score ?? 0, words: r.pronunciation.words } : null;
+        await submit(r.transcript || "", score === undefined ? undefined : { pronunciation_score: score });
       } else if (r.tutor_turn) { setResult(null); setExercise(r.tutor_turn); shownAt.current = Date.now(); }
       void refreshState();
     } catch (e) { if ((e as { status?: number }).status === 403) navigation.navigate("Consent", { mode: "voice" }); }
@@ -188,7 +188,14 @@ export function MainScreen({ navigation }: Props) {
         {loading && !exercise ? <ActivityIndicator color={th.colors.primary} /> : Renderer && exercise ? (
           <Renderer key={exercise.id} exercise={exercise} result={result} showTranslation={!!settings?.show_translation}
             onSubmit={(a, m) => void submit(a, m)} onPlay={(text, slow) => say(text, !slow ? exercise.prompt.audio_url ?? null : null, !!slow)} mic={mic}
-            onRoleplaySend={async (text) => { const r = await api.voiceTurn({ language, text, scenario_id: "cafe" }); bus.emitAll(r.events); const sp = r.events.find((e) => e.type === "avatar.speak"); return sp && sp.type === "avatar.speak" ? sp.payload.text : null; }} />
+            onRoleplaySend={async (text) => {
+              const raw = exercise.content.scenario;
+              const scenario = raw && /^[a-z0-9_]{1,40}$/.test(raw) ? raw : "cafe";
+              const r = await api.voiceTurn({ language, text, scenario_id: scenario });
+              bus.emitAll(r.events);
+              const sp = r.events.find((e) => e.type === "avatar.speak");
+              return sp && sp.type === "avatar.speak" ? sp.payload.text : null;
+            }} />
         ) : <Button label={t("common.retry")} onPress={() => void load()} />}
         {result && exercise && exercise.item_id !== "llm.turn" ? (
           <Chip testID="explain-button" label={t("exercise.explain")} bg="surfaceAlt" fg="primary" onPress={() => {

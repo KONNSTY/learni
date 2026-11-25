@@ -42,7 +42,7 @@ def regenerate(h: Hearts, regen_minutes: int, now: datetime | None = None) -> He
     if h.refill_at is None:
         return Hearts(h.count, h.max, now + timedelta(minutes=regen_minutes))
     count, refill = h.count, h.refill_at
-    step = timedelta(minutes=regen_minutes)
+    step = timedelta(minutes=max(int(regen_minutes), 1))  # 0 would spin while refill never moves past `now`
     while refill <= now and count < h.max:
         count += 1
         refill += step

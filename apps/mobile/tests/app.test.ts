@@ -68,6 +68,10 @@ describe("http api client", () => {
     const bad = createHttpApi("https://x", async () => "t", (async () => { throw new TypeError("fail"); }) as unknown as typeof fetch);
     await expect(bad.state("es")).rejects.toMatchObject({ status: 0, detail: "network" });
   });
+  it("non-json error bodies keep the HTTP status", async () => {
+    const api = createHttpApi("https://x", async () => "t", (async () => ({ status: 502, ok: false, text: async () => "<html>bad</html>" })) as unknown as typeof fetch);
+    await expect(api.state("es")).rejects.toMatchObject({ status: 502, detail: "request failed" });
+  });
   it("204 returns undefined", async () => {
     const api = createHttpApi("https://x", async () => "t", (async () => res(204)) as unknown as typeof fetch);
     await expect(api.deleteAccount()).resolves.toBeUndefined();

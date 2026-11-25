@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import logging
 import os
+import re
 import tempfile
 import uuid
 from contextlib import asynccontextmanager
@@ -28,7 +30,7 @@ from .providers.factory import Providers, build_providers
 from .security import RateLimiter, RedisRateLimiter, SecurityHeadersMiddleware, enforce, safe_compare
 from .service import DomainError, Service
 from .store import MemoryStore, Store
-from .voice.pipeline import LatencyTracker, TurnInput, VoicePipeline
+from .voice.pipeline import AudioRejected, LatencyTracker, TurnInput, VoicePipeline
 from .voice.tts_cache import TTSCache
 
 log = logging.getLogger("learni.api")
@@ -132,7 +134,9 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
     @app.post("/v1/exercises/{exercise_id}/answer")
     def answer(exercise_id: str, body: M.AnswerRequest, request: Request, user: AuthUser = User) -> dict[str, Any]:
         enforce(request, user.user_id, "exercise")
-        return {"events": svc.answer(user.user_id, exercise_id, body.language, body.answer, body.response_ms, body.pronunciation_score)}
+        if not M.EXERCISE_ID_RE.fullmatch(exercise_id):
+            raise HTTPException(404, "exercise not found")
+        return {"events": svc.answer(user.user_id, exercise_id, body.language, body.answer, body.response_ms)}
 
     @app.post("/v1/lessons/complete")
     def lesson_complete(body: M.LessonCompleteRequest, request: Request, user: AuthUser = User) -> dict[str, Any]:
@@ -171,6 +175,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
             raise HTTPException(422, "audio or text required")
         row = svc.learner(user.user_id, body.language)
         reference = None
+        issued = None
         if body.exercise_id:
             issued = svc.store.get("issued_exercises", user_id=user.user_id, exercise_id=body.exercise_id)
             if issued and issued["type"] == "speak_repeat" and isinstance(issued.get("expected_answer"), str):
@@ -178,7 +183,13 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
         inp = TurnInput(user.user_id, body.language, row["level"], prof["ui_language"], tier, svc.membership(user.user_id).get("regional_tier", "tier1"),
                         audio, body.audio_seconds, body.audio_mime, body.text, body.slow, reference, body.scenario_id, svc.tutor_profile(user.user_id, body.language),
                         premium_stt=tier == "pro")
-        res = await pipeline.turn(inp)
+        try:
+            res = await pipeline.turn(inp)
+        except AudioRejected:
+            raise HTTPException(422, "audio too long") from None
+        if issued and res.pronunciation:
+            issued["pronunciation_score"] = res.pronunciation["overall"]
+            svc.store.upsert("issued_exercises", issued)
         svc.budget.charge(user.user_id, res.seconds, res.cost_cents)
         events += res.events
         out: dict[str, Any] = {"transcript": res.transcript, "events": events, "latency_ms": res.latency_ms, "test_mode": res.mock or bool(providers.mock_names)}
@@ -259,8 +270,15 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
         got = request.headers.get("authorization", "")
         if not secret or not (safe_compare(got, secret) or safe_compare(got, f"Bearer {secret}")):
             raise HTTPException(401, "invalid signature")
-        payload = await request.json()
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+            raise HTTPException(400, "invalid payload") from None
+        if not isinstance(payload, dict):
+            raise HTTPException(400, "invalid payload")
         e = payload.get("event") or {}
+        if not isinstance(e, dict):
+            raise HTTPException(400, "invalid payload")
         return _apply_revenuecat(svc, e)
 
     @app.post("/v1/dev/membership")
@@ -325,11 +343,17 @@ def _apply_revenuecat(svc: Service, e: dict[str, Any]) -> dict[str, Any]:
         return {"ok": True, "ignored": "anonymous user"}
     exp_ms = e.get("expiration_at_ms")
     _track_purchase(svc, uid, typ, e)
-    if e.get("country_code"):  # Store-Land ist verlaesslicher als das Geraete-Land
+    country = e.get("country_code")
+    if isinstance(country, str) and re.fullmatch(r"[A-Za-z]{2}", country):  # Store-Land ist verlaesslicher als das Geraete-Land
         m = svc.membership(uid)
-        m.update(user_id=uid, regional_tier=svc.regional_tier(e["country_code"]), regional_tier_locked=True)
+        m.update(user_id=uid, regional_tier=svc.regional_tier(country), regional_tier_locked=True)
         svc.store.upsert("memberships", m)
-    exp = datetime.fromtimestamp(exp_ms / 1000, UTC).isoformat() if exp_ms else None
+    exp = None
+    if isinstance(exp_ms, (int, float)) and not isinstance(exp_ms, bool):
+        try:
+            exp = datetime.fromtimestamp(float(exp_ms) / 1000, UTC).isoformat()
+        except (OverflowError, OSError, ValueError):
+            exp = None
     trial = e.get("period_type") == "TRIAL"
     if typ in ("INITIAL_PURCHASE", "RENEWAL", "PRODUCT_CHANGE", "UNCANCELLATION", "NON_RENEWING_PURCHASE"):
         svc.set_membership(uid, "pro", "trialing" if trial else "active", trial=trial, expires_at=exp)

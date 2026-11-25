@@ -13,6 +13,19 @@ from .config import Settings
 DEV_RE = re.compile(r"^dev:([0-9a-fA-F-]{36})$")
 
 
+def _email_is_verified(claims: dict) -> bool | None:
+    """Email accounts only. Trust root claims and app_metadata; user_metadata is writable by the user."""
+    provider = (claims.get("app_metadata") or {}).get("provider")
+    if not claims.get("email") or provider != "email":
+        return None
+    app = claims.get("app_metadata") or {}
+    if app.get("email_verified") is True or app.get("email_confirmed_at"):
+        return True
+    if claims.get("email_verified") is True or claims.get("email_confirmed_at"):
+        return True
+    return False
+
+
 @dataclass(frozen=True)
 class AuthUser:
     user_id: str
@@ -41,9 +54,7 @@ def verify_token(token: str, settings: Settings) -> AuthUser:
         uuid.UUID(str(claims["sub"]))
     except ValueError:
         raise HTTPException(401, "invalid token") from None
-    meta = claims.get("user_metadata") or {}
-    verified = meta.get("email_verified") if claims.get("email") and (claims.get("app_metadata") or {}).get("provider") == "email" else None
-    return AuthUser(str(claims["sub"]).lower(), claims.get("email"), False, verified)
+    return AuthUser(str(claims["sub"]).lower(), claims.get("email"), False, _email_is_verified(claims))
 
 
 def current_user(request: Request) -> AuthUser:

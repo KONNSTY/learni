@@ -71,6 +71,8 @@ class MemoryStore:
         return copy.deepcopy(row)
 
     def delete(self, table: str, **filters: Any) -> int:
+        if not filters:
+            raise ValueError("refusing unfiltered delete")
         keep = [r for r in self.tables[table] if not self._match(r, filters)]
         n = len(self.tables[table]) - len(keep)
         self.tables[table] = keep

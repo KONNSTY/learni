@@ -67,6 +67,41 @@ class LatencyTracker:
         return {st: {"p50": self.percentile(st, 50), "p95": self.percentile(st, 95), "n": len(v)} for st, v in self.samples.items()}
 
 
+class AudioRejected(Exception):
+    """Clip is longer than the configured voice limit."""
+
+
+def wav_duration_seconds(audio: bytes) -> float | None:
+    if len(audio) < 12 or audio[:4] != b"RIFF":
+        return None
+    try:
+        with wave.open(io.BytesIO(audio)) as w:
+            rate = w.getframerate()
+            if rate <= 0:
+                return None
+            return w.getnframes() / float(rate)
+    except (wave.Error, EOFError):
+        return None
+
+
+def billable_seconds(audio: bytes | None, declared: float, limit: float) -> float:
+    """Seconds used for the budget and the silence filter.
+
+    WAV duration is measured from the bytes. The client-declared length is not trusted,
+    so a long clip cannot be billed as a fraction of a second.
+    """
+    if not audio:
+        return min(declared or 3.0, limit)
+    if len(audio) > int(limit * 64_000) + 4096:
+        raise AudioRejected()
+    measured = wav_duration_seconds(audio)
+    if measured is not None:
+        if measured > limit + 0.5:
+            raise AudioRejected()
+        return min(measured, limit)
+    return min(limit, max(float(declared or 0.0), len(audio) / 4000.0))
+
+
 def audio_rms(wav_bytes: bytes) -> float | None:
     try:
         with wave.open(io.BytesIO(wav_bytes)) as w:
@@ -172,8 +207,8 @@ class VoicePipeline:
         timings: dict[str, float] = {}
         events: list[dict[str, Any]] = []
         cost, mock = 0.0, False
-        lang_max = int(self.cfg.get("voice", "max_audio_seconds", default=30))
-        seconds = min(inp.audio_seconds or 3.0, lang_max)
+        lang_max = float(self.cfg.get("voice", "max_audio_seconds", default=30))
+        seconds = billable_seconds(inp.audio, inp.audio_seconds, lang_max)
 
         # 1) STT (Sprach-Hint = Lernsprache; erkannt wird nur die Muttersprache anderswo)
         transcript = sanitize_user_text(inp.text or "", 500)
@@ -183,7 +218,7 @@ class VoicePipeline:
                 res = await self._timed("stt", timings, stt.transcribe(inp.audio, language_hint=inp.language, mime=inp.audio_mime))
                 cost += res.cost_cents
                 mock = mock or res.mock
-                transcript = sanitize_user_text(hallucination_filter(res.text, inp.audio_seconds, audio_rms(inp.audio)), 500)
+                transcript = sanitize_user_text(hallucination_filter(res.text, seconds, audio_rms(inp.audio)), 500)
             except (ProviderError, OSError) as e:
                 log.warning("stt failed: %s", type(e).__name__)
                 transcript = ""

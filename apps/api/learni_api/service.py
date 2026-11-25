@@ -33,12 +33,20 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+MINOR_AGE_BRACKETS = frozenset({"under_16", "16_17"})
+
+
 def effective_tier(m: dict[str, Any], now: datetime) -> str:
     if m.get("tier") != "pro":
         return "free"
     exp = m.get("expires_at")
     if exp:
-        exp_dt = datetime.fromisoformat(exp) if isinstance(exp, str) else exp
+        try:
+            exp_dt = datetime.fromisoformat(exp) if isinstance(exp, str) else exp
+        except ValueError:
+            return "free"
+        if not isinstance(exp_dt, datetime):
+            return "free"
         if exp_dt.tzinfo is None:
             exp_dt = exp_dt.replace(tzinfo=UTC)
         if exp_dt < now:
@@ -99,7 +107,7 @@ class Service:
         for k, defaults in (("settings", DEFAULT_SETTINGS), ("consents", DEFAULT_CONSENTS)):
             if k in patch:
                 prof[k] = {**defaults, **prof.get(k, {}), **patch[k]}
-        if prof.get("age_bracket") == "under_16":
+        if prof.get("age_bracket") in MINOR_AGE_BRACKETS:
             prof["consents"] = {**prof["consents"], "personalized_ads": False}
         return self.profile_public(self.store.upsert("profiles", prof))
 
@@ -214,15 +222,18 @@ class Service:
         return X.public_view(ex)
 
     def answer(self, user_id: str, exercise_id: str, language: str, given: Any, response_ms: int | None = None,
-               pronunciation_score: float | None = None, now: datetime | None = None) -> list[dict[str, Any]]:
+               now: datetime | None = None) -> list[dict[str, Any]]:
         now = now or _now()
         issued = self.store.get("issued_exercises", user_id=user_id, exercise_id=exercise_id)
         if not issued or issued["language"] != language:
             raise DomainError(404, "exercise not found")
         row = self.learner(user_id, language, now)
         ex_type = issued["type"]
-        if ex_type in ("speak_repeat", "roleplay") and pronunciation_score is not None:
-            correct = pronunciation_score >= 60
+        reported_score: float | None = None
+        stored_score = issued.get("pronunciation_score")
+        if ex_type in ("speak_repeat", "roleplay") and stored_score is not None:
+            reported_score = float(stored_score)
+            correct = reported_score >= 60
         else:
             correct = X.evaluate(ex_type, issued.get("expected_answer"), given)
         h = self._hearts(user_id, row, now)
@@ -234,7 +245,7 @@ class Service:
         events.append(ev("answer.evaluated", {"exercise_id": exercise_id, "correct": correct, "decidable": bool(issued["decidable"]), "hearts_lost": lost,
                                               "feedback_key": ("feedback.correct" if correct else ("feedback.retry_speaking" if not issued["decidable"] else "feedback.wrong")),
                                               "correct_answer": None if correct else issued.get("expected_answer"),
-                                              "pronunciation_score": pronunciation_score}, now))
+                                              "pronunciation_score": reported_score}, now))
         if lost or row.get("hearts") != h.count:
             events.append(ev("hearts.changed", {"hearts": h.count, "max_hearts": h.max, "unlimited": h.unlimited}, now))
         trig = for_hearts(h.count, h.unlimited)

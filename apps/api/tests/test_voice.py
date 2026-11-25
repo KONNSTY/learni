@@ -1,4 +1,5 @@
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 from conftest import b64, new_user, validate_events, wav_bytes
@@ -77,11 +78,52 @@ def test_speak_repeat_pronunciation_report_costs_no_heart(client, user):
         client.post(f"/v1/exercises/{ex['id']}/answer", json={"language": "es", "answer": "good"}, headers=h)
     assert ex["type"] == "speak_repeat"
     r = client.post("/v1/voice/turn", json={"language": "es", "audio_b64": b64(wav_bytes()), "audio_seconds": 1, "exercise_id": ex["id"]}, headers=h).json()
-    assert r["pronunciation"]["overall"] > 0
+    assert r["pronunciation"]["overall"] > 60
     before = client.get("/v1/state", params={"language": "es"}, headers=h).json()["learning"]["hearts"]
+    # A client-supplied score must not override the assessment stored by the voice turn.
     ev = client.post(f"/v1/exercises/{ex['id']}/answer", json={"language": "es", "answer": "mal", "pronunciation_score": 20}, headers=h).json()["events"]
-    assert ev[0]["payload"]["correct"] is False and ev[0]["payload"]["hearts_lost"] == 0
+    assert ev[0]["payload"]["correct"] is True and ev[0]["payload"]["pronunciation_score"] == r["pronunciation"]["overall"]
+    assert ev[0]["payload"]["hearts_lost"] == 0
     assert client.get("/v1/state", params={"language": "es"}, headers=h).json()["learning"]["hearts"] == before
+
+
+def test_client_pronunciation_score_cannot_grade_speak_repeat(client, user, store):
+    uid, h = user
+    for _ in range(30):
+        ex = client.post("/v1/exercises/next", json={"language": "es"}, headers=h).json()["exercise"]
+        if ex["type"] == "speak_repeat":
+            break
+        client.post(f"/v1/exercises/{ex['id']}/answer", json={"language": "es", "answer": "good"}, headers=h)
+    assert ex["type"] == "speak_repeat"
+    before = client.get("/v1/state", params={"language": "es"}, headers=h).json()["learning"]["hearts"]
+    forced = client.post(f"/v1/exercises/{ex['id']}/answer", json={"language": "es", "answer": "nope", "pronunciation_score": 100}, headers=h).json()["events"]
+    assert forced[0]["payload"]["correct"] is False and forced[0]["payload"]["pronunciation_score"] is None
+    assert client.get("/v1/state", params={"language": "es"}, headers=h).json()["learning"]["hearts"] == before
+    # A low score recorded by the server still does not cost a heart.
+    ex2 = None
+    for _ in range(30):
+        ex2 = client.post("/v1/exercises/next", json={"language": "es"}, headers=h).json()["exercise"]
+        if ex2["type"] == "speak_repeat":
+            break
+        client.post(f"/v1/exercises/{ex2['id']}/answer", json={"language": "es", "answer": "good"}, headers=h)
+    assert ex2 and ex2["type"] == "speak_repeat"
+    row = store.get("issued_exercises", user_id=uid, exercise_id=ex2["id"])
+    row["pronunciation_score"] = 20
+    store.upsert("issued_exercises", row)
+    low = client.post(f"/v1/exercises/{ex2['id']}/answer", json={"language": "es", "answer": "perfect", "pronunciation_score": 100}, headers=h).json()["events"]
+    assert low[0]["payload"]["correct"] is False and low[0]["payload"]["hearts_lost"] == 0 and low[0]["payload"]["pronunciation_score"] == 20
+
+
+def test_declared_audio_length_does_not_shrink_the_budget(client, user, store):
+    uid, h = user
+    client.patch("/v1/profile", json={"consents": {"voice_processing": True}}, headers=h)
+    audio = wav_bytes(2.0)
+    r = client.post("/v1/voice/turn", json={"language": "es", "audio_b64": b64(audio), "audio_seconds": 0.01}, headers=h)
+    assert r.status_code == 200
+    used = store.get("usage_daily", user_id=uid, day=datetime.now(UTC).date().isoformat())
+    assert int(used["ai_seconds"]) >= 2
+    too_long = wav_bytes(31.0)
+    assert client.post("/v1/voice/turn", json={"language": "es", "audio_b64": b64(too_long), "audio_seconds": 1}, headers=h).status_code == 422
 
 
 def test_injection_and_offtopic_get_safe_redirect(client, user):

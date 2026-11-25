@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from typing import Any
 
@@ -12,12 +13,15 @@ from .config import Settings
 from .security import assert_public_https_url, sign
 
 log = logging.getLogger("learni.n8n")
+_EVENT = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 
 
 def build_request(settings: Settings, event: str, data: dict[str, Any], now: float | None = None) -> tuple[str, dict[str, str], bytes]:
     """Erzeugt URL, Header (X-Learni-Timestamp/-Signature) und Body. HMAC-SHA256 ueber `<ts>.<body>`."""
     if not settings.n8n_base_url or not settings.n8n_webhook_secret:
         raise RuntimeError("n8n not configured")
+    if not _EVENT.fullmatch(event):
+        raise ValueError("invalid event")
     assert_public_https_url(settings.n8n_base_url)
     body = json.dumps({"event": event, "data": data}, separators=(",", ":"), sort_keys=True).encode()
     ts = str(int(now if now is not None else time.time()))

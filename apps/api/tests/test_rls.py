@@ -45,7 +45,7 @@ def db():
     _run(str(PG_BIN / "pg_ctl"), "-D", str(data), "-o", f"-k {sock} -c listen_addresses='' -c fsync=off", "-w", "-l", str(base / "log"), "start")
     conn = psycopg.connect(host=str(sock), user="postgres", dbname="postgres", autocommit=True)
     conn.execute(HARNESS)
-    for f in ("migrations/0001_schema.sql", "migrations/0002_rls.sql", "migrations/0003_explanations.sql", "seed.sql"):
+    for f in ("migrations/0001_schema.sql", "migrations/0002_rls.sql", "migrations/0003_explanations.sql", "migrations/0004_audit_hardening.sql", "seed.sql"):
         conn.execute((MIG / f).read_text())
     yield conn
     conn.close()
@@ -65,7 +65,11 @@ def users(db):
         db.execute("insert into public.item_states(user_id, language, item_id) values (%s, 'es', 'es.hola')", (u,))
         db.execute("insert into public.tutor_profiles(user_id, language) values (%s, 'es')", (u,))
         db.execute("insert into public.usage_daily(user_id, day) values (%s, current_date)", (u,))
-        db.execute("insert into public.issued_exercises values (%s, 'ex1', 'es', 'flashcard', 'es.hola', 'vocabulary', false, null, now())", (u,))
+        db.execute(
+            "insert into public.issued_exercises (user_id, exercise_id, language, type, item_id, skill, decidable, expected_answer) "
+            "values (%s, 'ex1', 'es', 'flashcard', 'es.hola', 'vocabulary', false, null)",
+            (u,),
+        )
         db.execute("insert into public.analytics_events(user_id, name) values (%s, 'app_open')", (u,))
     return a, b
 
@@ -184,6 +188,22 @@ def test_friendships_visibility_and_spoofing(db, users):
         db.execute("insert into public.friendships(user_id, friend_id, status) values (%s, %s, 'accepted')", (c, a))  # sich selbst annehmen
     as_user(db, b)
     assert db.execute("select count(*) from public.friendships").fetchone()[0] == 1
+
+
+def test_minor_profile_cannot_enable_personalized_ads(db, users):
+    a, _ = users
+    as_user(db, a)
+    db.execute("update public.profiles set age_bracket = 'under_16', consents = '{\"personalized_ads\": true}'::jsonb where user_id = %s", (a,))
+    db.execute("reset role")
+    assert db.execute("select consents->>'personalized_ads' from public.profiles where user_id = %s", (a,)).fetchone()[0] == "false"
+    as_user(db, a)
+    db.execute("update public.profiles set age_bracket = '16_17', consents = jsonb_set(consents, '{personalized_ads}', 'true') where user_id = %s", (a,))
+    db.execute("reset role")
+    assert db.execute("select consents->>'personalized_ads' from public.profiles where user_id = %s", (a,)).fetchone()[0] == "false"
+    as_user(db, a)
+    db.execute("update public.profiles set age_bracket = '18_plus', consents = jsonb_set(consents, '{personalized_ads}', 'true') where user_id = %s", (a,))
+    db.execute("reset role")
+    assert db.execute("select consents->>'personalized_ads' from public.profiles where user_id = %s", (a,)).fetchone()[0] == "true"
 
 
 def test_service_role_bypasses_and_account_delete_cascades(db, users):

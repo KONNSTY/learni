@@ -83,6 +83,11 @@ def test_hearts_regenerate_over_time():
     assert r.count == 5 and r.refill_at is None
 
 
+def test_hearts_regen_interval_of_zero_still_terminates():
+    h = hearts.Hearts(1, 5, T0 - timedelta(hours=5))
+    assert hearts.regenerate(h, 0, T0).count == 5
+
+
 def test_hearts_add_caps_at_max():
     assert hearts.add(hearts.Hearts(4, 5), 3).count == 5
 

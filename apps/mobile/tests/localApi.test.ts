@@ -101,6 +101,8 @@ describe("local mock api (Expo Go without backend)", () => {
     const api = createLocalApi();
     const p = await api.patchProfile({ age_bracket: "under_16", consents: { personalized_ads: true } });
     expect(p.consents.personalized_ads).toBe(false);
+    const teen = await api.patchProfile({ age_bracket: "16_17", consents: { personalized_ads: true } });
+    expect(teen.consents.personalized_ads).toBe(false);
   });
 
   it("answers are single-use and unknown ids 404", async () => {

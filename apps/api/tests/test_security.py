@@ -112,6 +112,38 @@ def test_repo_has_no_service_role_or_secret_in_mobile_sources():
         assert not pat.search(f.read_text(encoding="utf-8")), f
 
 
+def test_minor_age_brackets_cannot_opt_into_personalized_ads(client, user):
+    _, h = user
+    for bracket in ("under_16", "16_17"):
+        body = client.patch("/v1/profile", json={"age_bracket": bracket, "consents": {"personalized_ads": True}}, headers=h).json()
+        assert body["consents"]["personalized_ads"] is False
+    adult = client.patch("/v1/profile", json={"age_bracket": "18_plus", "consents": {"personalized_ads": True}}, headers=h).json()
+    assert adult["consents"]["personalized_ads"] is True
+
+
+def test_oversized_body_is_rejected(client, user):
+    _, h = user
+    huge = "a" * (6 * 1024 * 1024 + 10)
+    r = client.post("/v1/voice/turn", content=huge, headers={**h, "content-type": "application/json"})
+    assert r.status_code == 413
+
+
+def test_webhook_rejects_malformed_payload(settings, store):
+    settings.revenuecat_webhook_secret = "whsec_test_payload"
+    c = TestClient(create_app(settings, store))
+    headers = {"Authorization": "Bearer whsec_test_payload"}
+    assert c.post("/v1/webhooks/revenuecat", content=b"not-json", headers={**headers, "content-type": "application/json"}).status_code == 400
+    assert c.post("/v1/webhooks/revenuecat", json={"event": {"type": "INITIAL_PURCHASE", "app_user_id": "not-a-uuid", "country_code": 1, "expiration_at_ms": "soon"}}, headers=headers).status_code == 200
+
+
+def test_speech_region_cannot_retarget_the_host():
+    from learni_api.providers.base import ProviderError, require_speech_region
+
+    assert require_speech_region("westeurope") == "westeurope"
+    with pytest.raises(ProviderError):
+        require_speech_region("evil.example")
+
+
 def test_email_verification_flag_off_by_default_and_enforced_when_on(settings, store):
     import time
     import uuid
@@ -121,13 +153,18 @@ def test_email_verification_flag_off_by_default_and_enforced_when_on(settings, s
     settings.supabase_jwt_secret = "s" * 40
     uid = str(uuid.uuid4())
 
-    def token(verified):
-        return jwt.encode({"sub": uid, "aud": "authenticated", "exp": int(time.time()) + 60, "email": "a@b.de", "app_metadata": {"provider": "email"},
-                           "user_metadata": {"email_verified": verified}}, settings.supabase_jwt_secret, algorithm="HS256")
+    def token(*, app_verified: bool = False, user_meta_verified: bool = False):
+        app_meta = {"provider": "email"}
+        if app_verified:
+            app_meta["email_verified"] = True
+        user_meta = {"email_verified": True} if user_meta_verified else {}
+        return jwt.encode({"sub": uid, "aud": "authenticated", "exp": int(time.time()) + 60, "email": "a@b.de",
+                           "app_metadata": app_meta, "user_metadata": user_meta}, settings.supabase_jwt_secret, algorithm="HS256")
 
     off = TestClient(create_app(settings, store))
-    assert off.get("/v1/profile", headers={"Authorization": f"Bearer {token(False)}"}).status_code == 200  # frei testbar
+    assert off.get("/v1/profile", headers={"Authorization": f"Bearer {token()}"}).status_code == 200  # frei testbar
     settings.flag_overrides = {"require_email_verification": True}
     on = TestClient(create_app(settings, store))
-    assert on.get("/v1/profile", headers={"Authorization": f"Bearer {token(False)}"}).status_code == 403
-    assert on.get("/v1/profile", headers={"Authorization": f"Bearer {token(True)}"}).status_code == 200
+    assert on.get("/v1/profile", headers={"Authorization": f"Bearer {token()}"}).status_code == 403
+    assert on.get("/v1/profile", headers={"Authorization": f"Bearer {token(user_meta_verified=True)}"}).status_code == 403
+    assert on.get("/v1/profile", headers={"Authorization": f"Bearer {token(app_verified=True)}"}).status_code == 200
