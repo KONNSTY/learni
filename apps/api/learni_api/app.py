@@ -83,7 +83,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None, pro
 
     @app.get("/v1/languages")
     def languages() -> list[dict[str, Any]]:
-        return lib.languages
+        return [lang for lang in lib.languages if lib.items(lang["code"], "A1")]
 
     @app.post("/v1/auth/sync")
     def auth_sync(body: M.AuthSyncRequest, request: Request, user: AuthUser = User) -> dict[str, Any]:
