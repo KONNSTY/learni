@@ -136,7 +136,11 @@ class Orchestrator:
             ex["prompt"]["translation"] = None
             ex["content"] = {"tokens": toks}
             ex["expected_answer"] = list(sent["tokens"])
-        if hinted and ex_type in ("multiple_choice", "fill_blank", "listen_pick", "word_order"):
+        if hinted and ex_type == "fill_blank":
+            ex["prompt"]["hint"] = (
+                "Tipp: Welche Form passt zum Subjekt?" if ui_lang == "de" else "Hint: Which form matches the subject?"
+            )
+        elif hinted and ex_type in ("multiple_choice", "listen_pick", "word_order"):
             ex["prompt"]["hint"] = f"Tipp: {item['lemma'][0]}…"
         return ex
 
