@@ -1,5 +1,8 @@
-"""STT-Adapter: Groq (Whisper Large v3 Turbo) und ElevenLabs Scribe. Sprache immer als Hint."""
+"""Speech recognition adapters for Azure Speech, Groq and ElevenLabs."""
 from __future__ import annotations
+
+import io
+import wave
 
 import httpx
 
@@ -46,3 +49,45 @@ class ElevenLabsSTT:
         words = [{"word": w.get("text", ""), "start": w.get("start"), "end": w.get("end")} for w in j.get("words", []) if w.get("type", "word") == "word"]
         dur = words[-1]["end"] if words and words[-1].get("end") else 0.0
         return STTResult(j.get("text", "").strip(), j.get("language_code", language_hint), words, j.get("language_probability"), float(dur) / 3600 * self.usd_per_hour * 100, False)
+
+
+class AzureShortSTT:
+    """Recognize the normalized short PCM WAV used by Learni voice turns."""
+
+    name, is_mock = "azure-short-stt", False
+
+    def __init__(self, key: str, region: str, locales: dict[str, str],
+                 client: httpx.AsyncClient | None = None):
+        if not region.isascii() or not region.isalnum():
+            raise ValueError("Azure Speech region must be an Azure region ID")
+        self.key, self.region, self.locales = key, region, locales
+        self.client = client or httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0))
+
+    async def transcribe(self, audio: bytes, *, language_hint: str, mime: str = "audio/wav") -> STTResult:
+        locale = self.locales.get(language_hint)
+        if not locale or mime != "audio/wav":
+            raise ProviderError("Azure short recognition requires a supported locale and PCM WAV")
+        try:
+            with wave.open(io.BytesIO(audio), "rb") as wav:
+                seconds = wav.getnframes() / wav.getframerate()
+            response = await self.client.post(
+                f"https://{self.region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1",
+                params={"language": locale, "format": "simple"},
+                headers={
+                    "Ocp-Apim-Subscription-Key": self.key,
+                    "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000",
+                    "Accept": "application/json",
+                },
+                content=audio,
+            )
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, ValueError, OSError, EOFError, wave.Error) as exc:
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__
+            raise ProviderError(f"Azure short recognition failed: {status}") from None
+        outcome = data.get("RecognitionStatus")
+        if outcome not in {"Success", "NoMatch", "InitialSilenceTimeout", "BabbleTimeout"}:
+            raise ProviderError("Azure short recognition returned an unexpected status")
+        transcript = str(data.get("DisplayText", "")).strip() if outcome == "Success" else ""
+        cents = seconds / 3600 * 1.20 * 100
+        return STTResult(transcript, language_hint, [], None, cents, False)

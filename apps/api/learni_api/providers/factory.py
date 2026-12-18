@@ -10,7 +10,7 @@ from .base import LLMProvider, PronunciationProvider, STTProvider, TTSProvider
 from .foundry import FoundryAgentLLM
 from .mock import MockLLM, MockPronunciation, MockSTT, MockTTS
 from .pronunciation import AzurePronunciation
-from .stt import ElevenLabsSTT, GroqSTT
+from .stt import AzureShortSTT, ElevenLabsSTT, GroqSTT
 from .tts import AzureTTS, PiperTTS
 
 
@@ -50,16 +50,19 @@ def build_providers(s: Settings, cfg: RemoteConfig) -> Providers:
         )
     else:
         llm = MockLLM()
-    scribe_options = {"model_id": "scribe_v2", "usd_per_hour": 0.20} if s.manual_pro_pilot else {}
-    if s.groq_api_key:
-        stt: STTProvider = GroqSTT(s.groq_api_key, usd_per_hour=float(cfg.get("costs", "groq_usd_per_hour", default=0.04)))
+    locales = {k: v["azure_locale"] for k, v in voices.items() if v.get("azure_locale")}
+    if s.manual_pro_pilot and s.azure_speech_key:
+        stt: STTProvider = AzureShortSTT(s.azure_speech_key, s.azure_speech_region, locales)
+        stt_premium = None
+    elif s.groq_api_key:
+        stt = GroqSTT(s.groq_api_key, usd_per_hour=float(cfg.get("costs", "groq_usd_per_hour", default=0.04)))
+        stt_premium = ElevenLabsSTT(s.elevenlabs_api_key) if s.elevenlabs_api_key else None
     elif s.elevenlabs_api_key:
-        stt = ElevenLabsSTT(s.elevenlabs_api_key, **scribe_options)
+        stt = stt_premium = ElevenLabsSTT(s.elevenlabs_api_key)
     else:
         stt = MockSTT()
-    stt_premium: STTProvider | None = ElevenLabsSTT(s.elevenlabs_api_key, **scribe_options) if s.elevenlabs_api_key else None
+        stt_premium = None
     tts = _tts(s, voices)
-    locales = {k: v["azure_locale"] for k, v in voices.items() if v.get("azure_locale")}
     pron: PronunciationProvider = AzurePronunciation(s.azure_speech_key, s.azure_speech_region, locales) if s.azure_speech_key else MockPronunciation()
     return Providers(llm, stt, stt_premium, tts, pron, voices)
 

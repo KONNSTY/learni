@@ -14,7 +14,7 @@ from learni_api.providers.base import ProviderError
 from learni_api.providers.factory import build_providers
 from learni_api.providers.foundry import FoundryAgentLLM
 from learni_api.providers.pronunciation import AzurePronunciation
-from learni_api.providers.stt import ElevenLabsSTT, GroqSTT
+from learni_api.providers.stt import AzureShortSTT, ElevenLabsSTT, GroqSTT
 from learni_api.providers.tts import AzureTTS, ElevenLabsTTS, PiperTTS
 
 VOICES = {k: v for k, v in json.loads((ROOT / "content" / "voices.json").read_text()).items() if not k.startswith("_")}
@@ -218,3 +218,19 @@ def test_foundry_pilot_uses_gpt6_deployment_with_internal_context_and_usage(monk
     response.model = "gpt-5-mini"
     with pytest.raises(ProviderError, match="GPT-6 Luna"):
         run(llm.complete(context, [], max_tokens=220))
+
+
+def test_azure_pilot_stt_recognizes_normalized_audio_and_records_cost():
+    audio = wav_bytes(3)
+
+    def handler(request):
+        assert request.url.host == "westeurope.stt.speech.microsoft.com"
+        assert request.url.params["language"] == "es-ES"
+        assert request.headers["Content-Type"].startswith("audio/wav")
+        assert request.content == audio
+        return httpx.Response(200, json={"RecognitionStatus": "Success", "DisplayText": "Hola."})
+
+    stt = AzureShortSTT("synthetic", "westeurope", {"es": "es-ES"}, client=client_with(handler))
+    result = run(stt.transcribe(audio, language_hint="es"))
+    assert result.text == "Hola." and not result.mock
+    assert result.cost_cents == pytest.approx(0.10)

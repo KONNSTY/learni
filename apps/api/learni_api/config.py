@@ -199,7 +199,7 @@ class Settings:
             "LLM_PROVIDER=foundry / FOUNDRY_PROJECT_ENDPOINT / FOUNDRY_AGENT_NAME (Foundry → Mock-Tutor)": (
                 self.llm_provider == "mock" or self.foundry_configured
             ),
-            "GROQ_API_KEY or ELEVENLABS_API_KEY (STT -> Mock-STT)": self.groq_api_key or self.elevenlabs_api_key,
+            "GROQ_API_KEY or ELEVENLABS_API_KEY (STT -> Mock-STT)": self.groq_api_key or self.elevenlabs_api_key or (self.manual_pro_pilot and self.azure_speech_key),
             "AZURE_SPEECH_KEY (TTS/Aussprache -> lokaler/Mock-TTS)": self.azure_speech_key,
             "REVENUECAT_WEBHOOK_SECRET (Webhook deaktiviert)": self.revenuecat_webhook_secret,
         }
@@ -219,6 +219,7 @@ class RemoteConfig:
         self.data["feature_flags"].update(settings.flag_overrides)
         if settings.manual_pro_pilot:
             self.data["feature_flags"]["manual_pro_pilot"] = True
+            self.data["voice"]["max_audio_seconds"] = 20
             self.data["pro"]["cost_cents_per_day"] = settings.pilot_daily_budget_cents
             self.data["global_cost_kill_switch_cents_per_day"] = settings.pilot_global_budget_cents
             self.data["costs"]["turn_reserve_cents"] = settings.pilot_credit_reserve_cents
