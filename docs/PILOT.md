@@ -38,12 +38,22 @@ Das Werkzeug speichert die Freigabe und verschickt die zugehörige Mitteilung. E
 Den Web-Build mit öffentlichen Firebase-Webparametern und `EXPO_PUBLIC_API_MODE=http` sowie der öffentlichen HTTPS-API-URL erstellen:
 
 ```bash
-npm ci --prefix apps/mobile
-npm --prefix apps/mobile exec -- expo export --platform web
+cd apps/mobile
+npm ci
+npx expo export --platform web --clear
 ```
 
 `apps/mobile/dist` hinter dem TLS-Proxy ausliefern. Bei getrennter API-Domain die Web-Origin exakt in `CORS_ORIGINS` eintragen. Die Expo-Clientvariablen sind öffentlich. Firebase-Admin-, SMTP- und Azure-Anmeldedaten gehören in die geschützte API-Umgebung.
 
 ### Laufende Pilotinstallation
 
-Der Web-Pilot verwendet die befristete [VPS-Adresse](https://learni.169.58.121.93.sslip.io/) und Firebase-Projekt `learni-staging-kr`. Das Web-Frontend lässt im Pilot die Anmeldung mit E-Mail und Passwort zu. Betreiber finden Compose-Datei und Web-Build auf dem VPS unter `/opt/learni-pilot`. Das gleichnamige Compose-Projekt betreibt PostgreSQL, Redis, API und Webserver getrennt von den vorhandenen Diensten. Der bestehende Caddy-Gateway leitet ausschließlich diese Pilotadresse an den Learni-Webcontainer weiter. Der Caddyfile-Entwurf für den Gateway und die Sicherung des Ausgangsstands liegen unter `/opt/learni-pilot` und müssen bei einer Neuerstellung des Gateway-Containers berücksichtigt werden.
+Der Web-Pilot verwendet die vorläufige [VPS-Adresse](https://learni.169.58.121.93.sslip.io/) und Firebase-Projekt `learni-staging-kr`. Das Web-Frontend lässt im Pilot die Anmeldung mit E-Mail und Passwort zu. Betreiber finden Compose-Datei und Web-Build auf dem VPS unter `/opt/learni-pilot`. Das gleichnamige Compose-Projekt betreibt PostgreSQL, Redis, API und Webserver getrennt von den vorhandenen Diensten. Der bestehende Caddy-Gateway leitet ausschließlich diese Pilotadresse an den Learni-Webcontainer weiter. Der Caddyfile-Entwurf für den Gateway und die Sicherung des Ausgangsstands liegen unter `/opt/learni-pilot` und müssen bei einer Neuerstellung des Gateway-Containers berücksichtigt werden.
+
+### Abnahme am 19. Dezember 2026
+
+- Im Zielsystem liefen Registrierung, E-Mail-Bestätigung, Einmalcode, Passwort-Reset und Kontolöschung über Firebase und das vorhandene Domain-Postfach. Die nach dem Reset beobachtete MFA-Sperrfrist von 60 Sekunden ist einkalkuliert.
+- Die Lern-API verweigerte den Zugriff vor der manuellen Pro-Freigabe und nach dem Entzug. Die Aktivierungs- und Kündigungsmail erreichten das eigene Testpostfach. Ein direkter Firestore-Clientzugriff mit Testkonto wurde verweigert.
+- Getippter und gesprochener Turn wurden über GPT-6 Luna und Azure Speech verarbeitet. Das Tageskontingent fiel von acht auf sechs Credits. Private Audioantworten waren nur mit der Sitzung abrufbar.
+- Lokal bestanden 211 API- und 48 Mobile-Tests. Der automatisierte Chrome-Workflow mit Firebase-Emulator prüfte Anmeldung, Einmalcode, Freigabe, Studio und Entzug. Ruff, TypeScript, OpenAPI-Verträge und Web-Export waren grün.
+- Der Release-Diff enthielt laut Gitleaks keine erkannten Secrets. npm Audit meldete nach der Aktualisierung keine offenen Treffer. Codex Security Deep Scan konnte wegen der fehlenden verwalteten Dateisystem-Berechtigung keine Worker starten.
+- Die Abnahme umfasst den Einladungs-Pilot per Web. Die separate Abnahme mit echten Zahlungen steht aus.
