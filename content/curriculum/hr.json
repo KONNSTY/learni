@@ -1,0 +1,116 @@
+{
+  "language": "hr",
+  "source": {
+    "publisher": "Foreign Service Institute",
+    "title": "Serbo-Croatian Basic Course, Volume 1",
+    "url": "https://fsi-languages.yojik.eu/languages/oldfsi/languages/Serbo-Croatian/Basic/Volume%201/FSI%20-%20Serbo-Croatian%20Basic%20Course%20-%20Volume%201%20-%20Student%20Text.pdf",
+    "rights": "Learni uses adapted lesson facts, common expressions and original practice cues; full-source rights outside the US are unconfirmed",
+    "rights_url": "https://fsi-languages.yojik.eu/languages/oldfsi/",
+    "sha256": "7ff4eb6640330f9d1894c4a95db5fd794b2c5996203c80cbdcf3e9d0b3eafb2b"
+  },
+  "lessons": [
+    {
+      "id": "hr-01",
+      "objective_evidence": ["(?:dobro jutro|dobar dan|dobra večer) (?:learni )?(?:doviđenja|do viđenja|laku noć)"],
+      "reference": "1 · Greetings",
+      "page": 12,
+      "title": {
+        "de": "Begrüßen und verabschieden",
+        "en": "Say hello and goodbye"
+      },
+      "goal": {
+        "de": "Begrüße Learni zur passenden Tageszeit und verabschiede dich.",
+        "en": "Greet Learni at the right time of day and say goodbye."
+      },
+      "passages": [
+        "Dobro jutro. Dobar dan. Dobra večer. Doviđenja.",
+        "Use modern Croatian spelling and formal everyday greetings."
+      ]
+    },
+    {
+      "id": "hr-02",
+      "reference": "2 · Places and Directions",
+      "page": 47,
+      "title": {
+        "de": "Nach dem Weg fragen",
+        "en": "Ask for directions"
+      },
+      "goal": {
+        "de": "Frage nach einem Ort und verstehe eine kurze Wegbeschreibung.",
+        "en": "Ask where a place is and understand a short direction."
+      },
+      "passages": [
+        "Gdje je …? lijevo, desno, ravno, blizu, daleko.",
+        "Use modern Croatian question forms and short location answers."
+      ]
+    },
+    {
+      "id": "hr-03",
+      "reference": "3 · The Hotel",
+      "page": 59,
+      "title": {
+        "de": "Ein Hotelzimmer beschreiben",
+        "en": "Describe a hotel room"
+      },
+      "goal": {
+        "de": "Frag nach einem Zimmer und beschreibe es mit einfachen Adjektiven.",
+        "en": "Ask about a hotel room and describe it using simple adjectives."
+      },
+      "passages": [
+        "soba, velika, mala, lijepa. Kakva je soba?",
+        "Practise adjective agreement using the room as the subject."
+      ]
+    },
+    {
+      "id": "hr-04",
+      "reference": "4 · Friends",
+      "page": 84,
+      "title": {
+        "de": "Über Sprachkenntnisse sprechen",
+        "en": "Talk about languages you speak"
+      },
+      "goal": {
+        "de": "Frag, welche Sprachen jemand spricht und lernt.",
+        "en": "Ask which languages someone speaks and is learning."
+      },
+      "passages": [
+        "Govorim hrvatski. Učim hrvatski. Razumijem malo.",
+        "Use Croatian forms and a short affirmative or negative answer."
+      ]
+    },
+    {
+      "id": "hr-05",
+      "reference": "5 · Going Out",
+      "page": 100,
+      "title": {
+        "de": "Über Ausgehen sprechen",
+        "en": "Talk about going out"
+      },
+      "goal": {
+        "de": "Sag, wohin du abends gehst, und frage nach Freizeitplänen.",
+        "en": "Say where you go in the evening and ask about leisure plans."
+      },
+      "passages": [
+        "kazalište, kino, navečer, rijetko, idemo.",
+        "Switch between where, when and how often in Croatian."
+      ]
+    },
+    {
+      "id": "hr-06",
+      "reference": "6 · At the Restaurant",
+      "page": 119,
+      "title": {
+        "de": "Essen bestellen",
+        "en": "Order a meal"
+      },
+      "goal": {
+        "de": "Sag im Restaurant, was du essen möchtest.",
+        "en": "Say what you want to eat in a restaurant."
+      },
+      "passages": [
+        "Što želite jesti? Želim juhu. večerati, juha.",
+        "Use modern Croatian restaurant vocabulary and a brief order."
+      ]
+    }
+  ]
+}

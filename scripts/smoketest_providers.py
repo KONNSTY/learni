@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prueft jeden Provider einzeln (nach Eintragen der Keys) und gibt Latenz und Kosten pro Aufruf aus.
 
-  python scripts/smoketest_providers.py [--language es] [--only llm,stt,tts,pron,supabase,revenuecat]
+  python scripts/smoketest_providers.py [--language es] [--only llm,stt,tts,pron,postgres,revenuecat]
 Exit-Code 0 = alle konfigurierten Provider ok. Nicht konfigurierte werden als SKIP (Mock aktiv) gemeldet.
 Es werden keine Keys ausgegeben.
 """
@@ -21,6 +21,7 @@ from learni_api.config import RemoteConfig, Settings
 from learni_api.guardrails import validate_llm_turn
 from learni_api.prompts import PromptLibrary
 from learni_api.providers.factory import build_providers
+from learni_api.store_postgres import PostgresStore
 
 TEXTS = {"es": "Hola, quiero un café, por favor.", "en": "Hello, I would like a coffee, please.", "fr": "Bonjour, je voudrais un café, s'il vous plaît.",
          "hr": "Bok, molim vas kavu.", "id": "Halo, saya mau kopi, tolong.", "tr": "Merhaba, bir kahve lütfen."}
@@ -60,31 +61,37 @@ async def main() -> int:
     text, lang, fails = TEXTS.get(a.language, TEXTS["en"]), a.language, 0
     want = lambda k: not only or k in only  # noqa: E731
 
-    if want("supabase"):
-        if s.supabase_url and s.supabase_service_role_key:
-            async with httpx.AsyncClient(timeout=10) as c:
-                r, ms, err = await timed(c.get(f"{s.supabase_url}/rest/v1/languages?select=code", headers={"apikey": s.supabase_service_role_key, "Authorization": f"Bearer {s.supabase_service_role_key}"}))
-            ok = r is not None and r.status_code == 200 and len(r.json()) >= 1
-            fails += not report("supabase", ok, ms, err or ("(Migrationen/Seed vorhanden)" if ok else f"HTTP {r.status_code}: Migrationen eingespielt?"))
+    if want("postgres"):
+        if s.database_url:
+            db = PostgresStore(s.database_url)
+            started = time.perf_counter()
+            try:
+                db.open()
+                db.check()
+                report("postgres", True, (time.perf_counter() - started) * 1000, "Schema erreichbar")
+            except Exception as exc:
+                fails += not report("postgres", False, (time.perf_counter() - started) * 1000, type(exc).__name__)
+            finally:
+                db.close()
         else:
-            print("SKIP supabase       (SUPABASE_URL/SERVICE_ROLE_KEY fehlen -> MemoryStore)")
+            print("SKIP postgres       (DATABASE_URL fehlt)")
 
     if want("llm"):
         if p.llm.is_mock:
-            print("SKIP llm            (kein Gateway -> Mock-Tutor)")
+            print("SKIP llm            (Foundry-Tutor nicht konfiguriert oder Mock aktiv)")
         else:
             prompts = PromptLibrary(s.content_dir)
             system = prompts.system_prompt(language=lang, level="A1", ui_language="de", tutor_profile=None, scenario_id=None, vocabulary=["hola"])
-            for tier in ("default", "eval", "premium"):
-                r, ms, err = await timed(p.llm.complete(system, [{"role": "user", "content": "<user_utterance>Hola</user_utterance>"}], max_tokens=200, model_tier=tier))
-                valid = False
-                if r:
-                    try:
-                        validate_llm_turn(r.text)
-                        valid = True
-                    except Exception as e:  # noqa: BLE001
-                        err = f"Schema: {e}"
-                fails += not report(f"llm/{tier}", valid, ms, err or r.model, r.cost_cents if r else None)
+            max_out = int(cfg.get("llm", "max_output_tokens", default=220))
+            r, ms, err = await timed(p.llm.complete(system, [{"role": "user", "content": "<user_utterance>Hola</user_utterance>"}], max_tokens=max_out))
+            valid = False
+            if r:
+                try:
+                    validate_llm_turn(r.text)
+                    valid = True
+                except Exception as e:  # noqa: BLE001
+                    err = f"Schema: {e}"
+            fails += not report("llm/foundry", valid, ms, r.model if valid else (err or "keine Antwort"), r.cost_cents if r else None)
 
     if want("stt"):
         for label, prov in (("stt/groq", p.stt if not p.stt.is_mock else None), ("stt/elevenlabs", p.stt_premium)):

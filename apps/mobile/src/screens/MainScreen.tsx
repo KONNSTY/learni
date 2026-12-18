@@ -40,6 +40,7 @@ export function MainScreen({ navigation }: Props) {
   const testMode = useApp((s) => s.testMode);
   const offline = useApp((s) => s.offline);
   const budgetLimited = useApp((s) => s.budgetLimited);
+  const rewardedAds = useApp((s) => s.config?.feature_flags.rewarded_ad_available !== false);
   const paywall = useApp((s) => s.paywall);
   const answered = useApp((s) => s.lesson.answered);
   const lang = languages.find((l) => l.code === language);
@@ -217,7 +218,7 @@ export function MainScreen({ navigation }: Props) {
       </View>
       <HeartsEmptySheet visible={showHearts} onClose={() => { setShowHearts(false); dismissPaywall(); }}
         onSpeak={() => { setShowHearts(false); dismissPaywall(); void load(); }}
-        onAd={async () => { if (await watchRewardedAd()) { setShowHearts(false); dismissPaywall(); } }}
+        onAd={rewardedAds ? async () => { if (await watchRewardedAd()) { setShowHearts(false); dismissPaywall(); } } : undefined}
         onPro={() => { setShowHearts(false); dismissPaywall(); navigation.navigate("Paywall", { trigger: "hearts_empty" }); }} />
     </View>
   );

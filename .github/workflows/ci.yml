@@ -11,18 +11,47 @@ permissions:
 jobs:
   api:
     runs-on: ubuntu-latest
+    services:
+      cache:
+        image: redis:7.4-alpine
+        ports:
+          - 56382:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+      database:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci_synthetic_db
+          POSTGRES_DB: learni_test
+        ports:
+          - 55438:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d learni_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - name: PostgreSQL für RLS-Tests
-        run: sudo apt-get update && sudo apt-get install -y postgresql postgresql-client
-      - run: pip install -e 'apps/api[dev]'
-      - run: ruff check apps/api
-      - run: pytest apps/api -q
-        env: { PYTHONPATH: apps/api }
-      - run: pip-audit -r <(pip freeze --exclude-editable | grep -iE '^(fastapi|starlette|uvicorn|httpx|pydantic|pyjwt|jsonschema|pyyaml)==') --no-deps
-      - run: python scripts/import_content.py validate
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25" }
+      - name: PostgreSQL für historische RLS-Tests
+        run: sudo apt-get update && sudo apt-get install -y postgresql postgresql-client ffmpeg
+      - run: python -m pip install uv==0.12.23
+      - run: uv sync --project apps/api --locked --extra dev --extra redis
+      - run: apps/api/.venv/bin/ruff check apps/api
+      - name: API-Tests mit Firebase-Emulatoren und Server-PostgreSQL
+        run: npx -y firebase-tools@15.40.0 emulators:exec --only auth,firestore --project demo-learni 'apps/api/.venv/bin/pytest apps/api -q'
+        env:
+          PYTHONPATH: apps/api
+          FFMPEG_BINARY: ffmpeg
+          LEARNI_TEST_REDIS_URL: redis://127.0.0.1:56382
+          LEARNI_TEST_MIGRATION_DSN: postgresql://postgres:ci_synthetic_db@127.0.0.1:55438/learni_test
+          LEARNI_TEST_DATABASE_DSN: postgresql://learni_api:ci_synthetic_runtime@127.0.0.1:55438/learni_test
+      - run: apps/api/.venv/bin/pip-audit --local
+      - run: apps/api/.venv/bin/python scripts/import_content.py validate
         env: { PYTHONPATH: apps/api }
   mobile:
     runs-on: ubuntu-latest

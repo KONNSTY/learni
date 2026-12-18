@@ -177,6 +177,8 @@ export const en = {
   "tutorProfile.empty": "Nothing stored yet. The profile is built only from your learning behavior.",
   "tutorProfile.delete": "Delete AI profile",
   "tutorProfile.deleted": "AI profile deleted.",
+  "delete.recentSignIn": "Sign in again, then return here to delete your account.",
+  "delete.signInAgain": "Sign out and sign in again",
   "delete.title": "Delete account",
   "delete.body": "This permanently deletes your profile, progress, learner model and AI profile. Cancel an active subscription separately in the store.",
   "delete.warning": "This cannot be undone.",

@@ -4,12 +4,18 @@ const V = {
   API_URL: process.env.EXPO_PUBLIC_API_URL,
   API_MODE: process.env.EXPO_PUBLIC_API_MODE,
   ALLOW_MOCK: process.env.EXPO_PUBLIC_ALLOW_MOCK_IN_RELEASE,
-  SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
-  SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+  FIREBASE_API_KEY: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+  FIREBASE_PROJECT_ID: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+  FIREBASE_APP_ID: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+  FIREBASE_AUTH_DOMAIN: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  FIREBASE_AUTH_EMULATOR: process.env.EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR,
+  GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  GOOGLE_IOS_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
   REVENUECAT_IOS: process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY,
   REVENUECAT_ANDROID: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY,
   ADMOB_IOS_APP_ID: process.env.EXPO_PUBLIC_ADMOB_IOS_APP_ID,
   ADMOB_REWARDED_IOS: process.env.EXPO_PUBLIC_ADMOB_REWARDED_IOS,
+  ADMOB_REWARDED_ANDROID: process.env.EXPO_PUBLIC_ADMOB_REWARDED_ANDROID,
   ADMOB_INTERSTITIAL_IOS: process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_IOS,
 };
 
@@ -22,17 +28,24 @@ export function resolveApiMode(vars: { mode?: string; url?: string; allowMock?: 
   return vars.url ? "http" : mockAllowed ? "mock" : "http";
 }
 const isDev = typeof __DEV__ !== "undefined" ? __DEV__ : true;
+export const localAuthAvailable = isDev;
 export const mockAllowed = isDev || V.ALLOW_MOCK === "true";
 
 export const env = {
   apiUrl: V.API_URL ?? "",
   apiMode: resolveApiMode({ mode: V.API_MODE, url: V.API_URL, allowMock: V.ALLOW_MOCK }, isDev),
-  supabaseUrl: V.SUPABASE_URL ?? "",
-  supabaseAnonKey: V.SUPABASE_ANON_KEY ?? "",
+  firebaseApiKey: V.FIREBASE_API_KEY ?? "",
+  firebaseProjectId: V.FIREBASE_PROJECT_ID ?? "",
+  firebaseAppId: V.FIREBASE_APP_ID ?? "",
+  firebaseAuthDomain: V.FIREBASE_AUTH_DOMAIN ?? "",
+  firebaseAuthEmulator: V.FIREBASE_AUTH_EMULATOR ?? "",
+  googleWebClientId: V.GOOGLE_WEB_CLIENT_ID ?? "",
+  googleIosClientId: V.GOOGLE_IOS_CLIENT_ID ?? "",
   revenueCatIosKey: V.REVENUECAT_IOS ?? "",
   revenueCatAndroidKey: V.REVENUECAT_ANDROID ?? "",
   admobIosAppId: V.ADMOB_IOS_APP_ID ?? "",
   admobRewardedIos: V.ADMOB_REWARDED_IOS ?? "",
+  admobRewardedAndroid: V.ADMOB_REWARDED_ANDROID ?? "",
   admobInterstitialIos: V.ADMOB_INTERSTITIAL_IOS ?? "",
 };
-export const hasSupabase = () => !!env.supabaseUrl && !!env.supabaseAnonKey;
+export const hasFirebase = () => !!(env.firebaseApiKey && env.firebaseProjectId && env.firebaseAppId);

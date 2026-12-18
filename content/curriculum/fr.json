@@ -1,0 +1,99 @@
+{
+  "language": "fr",
+  "source": {
+    "publisher": "Foreign Service Institute",
+    "title": "French Basic Course, Units 1–12 (Revised)",
+    "url": "https://files.eric.ed.gov/fulltext/ED138118.pdf",
+    "rights": "Learni uses adapted lesson facts, common expressions and original practice cues; full-source rights outside the US are unconfirmed",
+    "rights_url": "https://fsi-languages.yojik.eu/languages/oldfsi/",
+    "sha256": "2c873ad7ac615b09ada031baa573cdc4e25163b83a7ef9b040f63181803ee7d0"
+  },
+  "lessons": [
+    {
+      "id": "fr-01",
+      "objective_evidence": ["(?:bonjour|salut) (?:on peut déjeuner|déjeunons) (?:au|à la|à l|chez) [^\\W\\d_]+(?: [^\\W\\d_]+){0,3}"],
+      "reference": "1 · Dans la rue",
+      "page": 11,
+      "title": {
+        "de": "Sich auf der Straße begegnen",
+        "en": "Meet someone in the street"
+      },
+      "goal": {
+        "de": "Begrüße jemanden und schlage einen Ort fürs Mittagessen vor.",
+        "en": "Greet someone and suggest a place to have lunch."
+      },
+      "passages": [
+        "Bonjour. À quel café allons-nous ? Vous voulez déjeuner ?",
+        "Use subject pronouns, être and a simple question in a street encounter."
+      ]
+    },
+    {
+      "id": "fr-02",
+      "reference": "2 · Dans un petit hôtel",
+      "page": 41,
+      "title": {
+        "de": "Ein Zimmer finden",
+        "en": "Find a room"
+      },
+      "goal": {
+        "de": "Frag nach einem freien Zimmer und beschreibe, was du brauchst.",
+        "en": "Ask for a room and describe what you need."
+      },
+      "passages": [
+        "une chambre, avoir, un / une, ne … pas.",
+        "Include a hotel request, a number and a short yes/no follow-up."
+      ]
+    },
+    {
+      "id": "fr-03",
+      "reference": "3 · À la gare",
+      "page": 72,
+      "title": {
+        "de": "Ein Zugticket kaufen",
+        "en": "Buy a train ticket"
+      },
+      "goal": {
+        "de": "Frag nach Abfahrtszeit und Ticket und bestätige dein Reiseziel.",
+        "en": "Ask about departure time and a ticket, then confirm your destination."
+      },
+      "passages": [
+        "un billet, un aller simple, un aller-retour, le départ.",
+        "Use a departure date or time in a station role-play."
+      ]
+    },
+    {
+      "id": "fr-04",
+      "reference": "4 · Faisons des courses",
+      "page": 104,
+      "title": {
+        "de": "Einkaufen gehen",
+        "en": "Go shopping"
+      },
+      "goal": {
+        "de": "Frag, wann ein Geschäft schließt und wie du dorthin kommst.",
+        "en": "Ask when a shop closes and how to get there."
+      },
+      "passages": [
+        "le magasin, fermer, aller, à quelle heure.",
+        "Combine opening hours with a short shopping plan."
+      ]
+    },
+    {
+      "id": "fr-05",
+      "reference": "5 · Le climat",
+      "page": 142,
+      "title": {
+        "de": "Über das Wetter sprechen",
+        "en": "Talk about the weather"
+      },
+      "goal": {
+        "de": "Beschreibe das Wetter und frage, wie es anderswo ist.",
+        "en": "Describe the weather and ask what it is like somewhere else."
+      },
+      "passages": [
+        "Il fait chaud. Il fait froid. Quel temps fait-il ?",
+        "Use impersonal faire expressions for weather."
+      ]
+    }
+  ]
+}

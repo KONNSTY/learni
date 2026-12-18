@@ -1,0 +1,99 @@
+{
+  "language": "tr",
+  "source": {
+    "publisher": "Foreign Service Institute",
+    "title": "Turkish Basic Course, Units 1–30",
+    "url": "https://files.eric.ed.gov/fulltext/ED013451.pdf",
+    "rights": "Learni uses adapted lesson facts, common expressions and original practice cues; full-source rights outside the US are unconfirmed",
+    "rights_url": "https://fsi-languages.yojik.eu/languages/oldfsi/",
+    "sha256": "0369b77f6fd77b9435183956ac6f848d74732894d0200646b32ac62d0fc712b7"
+  },
+  "lessons": [
+    {
+      "id": "tr-01",
+      "objective_evidence": ["(?:merhaba|günaydın|iyi günler) (?:learni )?nasılsınız"],
+      "reference": "1 · Good Morning",
+      "page": 33,
+      "title": {
+        "de": "Am Morgen grüßen",
+        "en": "Say good morning"
+      },
+      "goal": {
+        "de": "Begrüße Learni und frage höflich, wie es ihm geht.",
+        "en": "Greet Learni and ask how they are doing politely."
+      },
+      "passages": [
+        "Günaydın. Nasılsınız? İyiyim, teşekkür ederim.",
+        "Use polite second person and a short return question."
+      ]
+    },
+    {
+      "id": "tr-02",
+      "reference": "2 · Good Evening",
+      "page": 36,
+      "title": {
+        "de": "Gäste willkommen heißen",
+        "en": "Welcome a guest"
+      },
+      "goal": {
+        "de": "Begrüße abends einen Gast und wechsle höfliche Antworten.",
+        "en": "Welcome someone in the evening and exchange polite replies."
+      },
+      "passages": [
+        "İyi akşamlar. Hoş geldiniz. Hoş bulduk. Buyurun.",
+        "Practise host and guest turns."
+      ]
+    },
+    {
+      "id": "tr-03",
+      "reference": "3 · Goodbye, Goodnight",
+      "page": 43,
+      "title": {
+        "de": "Sich verabschieden",
+        "en": "Say goodbye and goodnight"
+      },
+      "goal": {
+        "de": "Verabschiede dich passend dazu, wer geht und wer bleibt.",
+        "en": "Say goodbye depending on who is leaving and who is staying."
+      },
+      "passages": [
+        "Hoşça kalın. Güle güle. İyi geceler.",
+        "Distinguish the words of the person leaving from the reply of the person staying."
+      ]
+    },
+    {
+      "id": "tr-04",
+      "reference": "4 · Classroom Expressions",
+      "page": 48,
+      "title": {
+        "de": "Um Wiederholung bitten",
+        "en": "Ask for repetition"
+      },
+      "goal": {
+        "de": "Bitte höflich darum, einen Satz zu wiederholen.",
+        "en": "Politely ask for a sentence to be repeated."
+      },
+      "passages": [
+        "Tekrar edin, lütfen. Sizin sıranız.",
+        "Practise repair phrases while taking turns in a conversation."
+      ]
+    },
+    {
+      "id": "tr-05",
+      "reference": "5 · Where’s the Hotel?",
+      "page": 52,
+      "title": {
+        "de": "Nach dem Hotel fragen",
+        "en": "Ask where the hotel is"
+      },
+      "goal": {
+        "de": "Frag nach einem Hotel und wiederhole die Richtung.",
+        "en": "Ask for a hotel and repeat the direction to confirm it."
+      },
+      "passages": [
+        "Affedersiniz. Otel nerede? Hangi otel? Sağ tarafta.",
+        "Use nerede and hangi in a short street exchange."
+      ]
+    }
+  ]
+}

@@ -7,8 +7,7 @@ from pathlib import Path
 
 from ..config import RemoteConfig, Settings
 from .base import LLMProvider, PronunciationProvider, STTProvider, TTSProvider
-from .foundry_voice import FoundryVoiceAgentLLM
-from .llm_gateway import GatewayLLM
+from .foundry import FoundryAgentLLM
 from .mock import MockLLM, MockPronunciation, MockSTT, MockTTS
 from .pronunciation import AzurePronunciation
 from .stt import ElevenLabsSTT, GroqSTT
@@ -37,26 +36,28 @@ def load_voices(content_dir: Path) -> dict[str, dict]:
 
 def build_providers(s: Settings, cfg: RemoteConfig) -> Providers:
     voices = load_voices(s.content_dir)
-    if s.llm_provider == "foundry_voice" and s.foundry_project_endpoint and s.foundry_agent_name:
-        llm: LLMProvider = FoundryVoiceAgentLLM(
+    if s.foundry_configured:
+        llm: LLMProvider = FoundryAgentLLM(
             s.foundry_project_endpoint,
             s.foundry_agent_name,
-            float(cfg.get("costs", "llm_cents_per_1k_tokens", default=0.03)),
+            agent_version=s.foundry_agent_version,
+            model_endpoint=s.foundry_model_endpoint,
+            model_deployment=s.foundry_model_deployment,
+            api_key=s.foundry_api_key,
+            agent_endpoint=s.foundry_agent_endpoint,
+            production=s.app_env == "prod",
+            cost_cents_per_1k_tokens=float(cfg.get("costs", "llm_cents_per_1k_tokens", default=0.03)),
         )
-    elif s.llm_provider != "mock" and s.llm_provider in {"auto", "gateway"} and s.llm_gateway_url and s.llm_api_key and s.llm_model_default:
-        llm: LLMProvider = GatewayLLM(s.llm_gateway_url, s.llm_api_key,
-                                      {"default": s.llm_model_default, "eval": s.llm_model_eval or s.llm_model_default,
-                                       "premium": s.llm_model_premium or s.llm_model_default},
-                                      s.llm_failover_models, float(cfg.get("costs", "llm_cents_per_1k_tokens", default=0.03)))
     else:
         llm = MockLLM()
+    scribe_options = {"model_id": "scribe_v2", "usd_per_hour": 0.20} if s.manual_pro_pilot else {}
     if s.groq_api_key:
         stt: STTProvider = GroqSTT(s.groq_api_key, usd_per_hour=float(cfg.get("costs", "groq_usd_per_hour", default=0.04)))
     elif s.elevenlabs_api_key:
-        stt = ElevenLabsSTT(s.elevenlabs_api_key)
+        stt = ElevenLabsSTT(s.elevenlabs_api_key, **scribe_options)
     else:
         stt = MockSTT()
-    stt_premium: STTProvider | None = ElevenLabsSTT(s.elevenlabs_api_key) if s.elevenlabs_api_key else None
+    stt_premium: STTProvider | None = ElevenLabsSTT(s.elevenlabs_api_key, **scribe_options) if s.elevenlabs_api_key else None
     tts = _tts(s, voices)
     locales = {k: v["azure_locale"] for k, v in voices.items() if v.get("azure_locale")}
     pron: PronunciationProvider = AzurePronunciation(s.azure_speech_key, s.azure_speech_region, locales) if s.azure_speech_key else MockPronunciation()

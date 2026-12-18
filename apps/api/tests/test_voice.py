@@ -1,7 +1,11 @@
 import os
 from pathlib import Path
 
+import pytest
 from conftest import b64, new_user, validate_events, wav_bytes
+
+from learni_api.providers.base import LLMResult, STTResult
+from learni_api.voice.pipeline import TurnInput
 
 
 def _consent(client, h):
@@ -19,7 +23,7 @@ def test_voice_turn_text_mock_flow_and_events(client, user):
     assert all(0 <= v["viseme"] <= 21 for e in speaks for v in e["payload"]["visemes"])
     assert speaks[0]["payload"]["audio_url"].startswith("http")
     assert {"llm", "tts", "total"} <= set(j["latency_ms"])
-    a = client.get(speaks[0]["payload"]["audio_url"].replace("http://localhost:8000", ""))
+    a = client.get(speaks[0]["payload"]["audio_url"].replace("http://localhost:8000", ""), headers=h)
     assert a.status_code == 200 and a.content[:4] == b"RIFF"
 
 
@@ -31,7 +35,7 @@ def test_voice_mock_dialog_progresses_and_issues_exercise(client, user):
     second = client.post("/v1/voice/turn", json={"language": "es", "text": "Me llamo Mia"}, headers=h).json()
     tt = second["tutor_turn"]
     assert tt["type"] == "multiple_choice" and tt["source"] == "llm" and "expected_answer" not in tt
-    ans = client.post(f"/v1/exercises/{tt['id']}/answer", json={"language": "es", "answer": "Un café"}, headers=h)
+    ans = client.post(f"/v1/exercises/{tt['id']}/answer", json={"language": "es", "answer": "Kaffee"}, headers=h)
     assert ans.status_code == 200 and ans.json()["events"][0]["payload"]["correct"] is True
 
 
@@ -150,3 +154,27 @@ def test_mock_llm_turns_pass_the_real_guardrail_schema(client, user):
     _, h = user
     evs = client.post("/v1/voice/turn", json={"language": "es", "text": "Hola"}, headers=h).json()["events"]
     assert " ".join(e["payload"]["text"] for e in evs) == "¡Hola! ¿Cómo te llamas?"  # satzweise Events
+
+
+@pytest.mark.parametrize("mock_recognition", [False, True])
+@pytest.mark.asyncio
+async def test_mock_playback_does_not_decide_studio_progress(app, user, monkeypatch, mock_recognition):
+    async def recognize(*_, **__):
+        return STTResult("Me llamo Alex", "es", mock=mock_recognition)
+
+    async def tutor(*_, **__):
+        return LLMResult(
+            '{"say":"Hola, Alex.","translation":"Hallo, Alex.","exercise_type":"none","expected_answer":null,"options":[]}',
+            "synthetic-test-model",
+        )
+
+    providers = app.state.providers
+    monkeypatch.setattr(providers.stt, "transcribe", recognize)
+    monkeypatch.setattr(providers.llm, "complete", tutor)
+    assert providers.tts.is_mock
+    result = await app.state.pipeline.turn(TurnInput(
+        user[0], "es", "A1", "de", "pro", audio=wav_bytes(), audio_seconds=1,
+        studio_lesson="es-01", studio_context=lambda _: "{}",
+    ))
+    assert result.mock
+    assert result.can_record_speech is not mock_recognition

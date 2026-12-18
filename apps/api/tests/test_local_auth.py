@@ -1,4 +1,4 @@
-"""Lokale Passwort-Authentifizierung (Register/Login) ohne Supabase."""
+"""Lokale Passwort-Authentifizierung (Register/Login) ohne Firebase."""
 from fastapi.testclient import TestClient
 
 from learni_api.app import create_app
@@ -44,8 +44,11 @@ def test_password_and_email_validation(tmp_path):
     assert c.post("/v1/auth/register", json={"email": "not-an-email", "password": "secret123"}).status_code == 422
 
 
-def test_disabled_in_prod(tmp_path):
-    settings = Settings(app_env="prod", local_auth_db=tmp_path / "users.json")
+def test_disabled_with_firebase(tmp_path):
+    settings = Settings(
+        app_env="dev", local_auth_db=tmp_path / "users.json",
+        firebase_project_id="demo-learni", email_mfa_secret="synthetic-test-secret-longer-than-32",
+    )
     c = TestClient(create_app(settings, MemoryStore()))
     assert c.post("/v1/auth/register", json={"email": "mia@example.com", "password": "secret123"}).status_code == 404
     assert c.post("/v1/auth/login", json={"email": "mia@example.com", "password": "secret123"}).status_code == 404

@@ -57,11 +57,12 @@
   "feature_flags": {
     "bot_protection": false,
     "captcha": false,
-    "require_email_verification": false,
     "login_rate_limits": false,
     "show_test_mode_badge": true
   },
   "costs": {
+    "turn_reserve_cents": 10.0,
+    "explanation_reserve_cents": 1.0,
     "llm_cents_per_1k_tokens": 0.03,
     "groq_usd_per_hour": 0.04,
     "_comment": "Preise [UNVERIFIZIERT], vor Launch gegen Anbieter-Preislisten pruefen"

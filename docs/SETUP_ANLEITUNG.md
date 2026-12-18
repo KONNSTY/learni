@@ -1,48 +1,33 @@
 # Setup-Anleitung: Drittanbieter einbinden
 
-Für erfahrene Entwickler. Reihenfolge: Supabase → LLM-Gateway → Groq → Azure → ElevenLabs → RevenueCat → AdMob/UMP → Apple Developer → Google Sign-In → n8n.
+Für erfahrene Entwickler. Reihenfolge: Firebase Auth und Server-PostgreSQL → Microsoft Foundry → Groq → Azure Speech → ElevenLabs → RevenueCat → AdMob/UMP → Apple Developer → Google Sign-In → n8n.
 Nach jedem Schritt: `python scripts/smoketest_providers.py --only <provider>` (siehe `docs/KEY_SMOKETEST.md`).
 
 **Grundregeln**
 - Serverseitige Secrets stehen **nur** in `apps/api/.env` (lokal) bzw. in den Secrets der Hosting-Plattform. Sie gehören **nie** in `apps/mobile/.env`, nie in `EXPO_PUBLIC_*`, nie ins Repo.
 - Der Client ruft KI-Provider **nie direkt** auf, alles läuft über das Backend.
-- Fehlt ein Key, springt automatisch der Mock ein (Warnliste beim Start, Label „Testmodus“ im Client).
+- Für KI-Provider stehen Mocks zur Verfügung. Der Serverstart erfordert eine konfigurierte Kontoschicht und PostgreSQL.
 
 ---
 
-## 1. Supabase (Auth + Postgres)
-1. Konto auf supabase.com, neues Projekt, **Region EU** (z. B. Frankfurt) wählen.
-2. Projekt-Einstellungen → API: `Project URL`, `anon public key`, `service_role key`, unter *JWT Settings* das `JWT Secret`.
-3. Env-Variablen:
-   | Wert | Variable | Datei |
-   |---|---|---|
-   | Project URL | `SUPABASE_URL` (API) und `EXPO_PUBLIC_SUPABASE_URL` (App) | `apps/api/.env`, `apps/mobile/.env` |
-   | anon key | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | `apps/mobile/.env` (darf öffentlich sein, RLS schützt) |
-   | JWT Secret | `SUPABASE_JWT_SECRET` | nur `apps/api/.env` |
-   | service_role key | `SUPABASE_SERVICE_ROLE_KEY` | nur `apps/api/.env` – **nie** in die App |
-4. Schema einspielen: SQL Editor → Inhalt von `apps/api/supabase/migrations/0001_schema.sql`, dann `0002_rls.sql`, dann `apps/api/supabase/seed.sql` ausführen (oder Supabase CLI: `supabase db push`).
-5. Auth-Provider: Authentication → Providers → Email aktivieren (Magic Link), Apple und Google siehe Abschnitte 8/9. Redirect-URL `learni://auth-callback` unter *URL Configuration* eintragen.
-6. Test: `python scripts/smoketest_providers.py --only supabase` (liest `languages` per Service-Key).
-7. Fallstricke: Ohne `0002_rls.sql` sind Tabellen offen. `service_role` niemals im Client (Test `tests/app.test.ts` prüft, dass die App-Konfiguration nur `EXPO_PUBLIC_*` liest). Der JWT-Algorithmus ist HS256 – bei neuen Projekten mit asymmetrischen Signing Keys muss `apps/api/learni_api/auth.py` auf JWKS umgestellt werden **[UNVERIFIZIERT, je nach Projekt-Einstellung]**.
+## 1. Firebase Authentication und Server-PostgreSQL
 
-## 2. LLM-Gateway und Modell-Host
-Zugang immer über ein OpenAI-kompatibles Gateway mit Failover (LiteLLM-Proxy selbst gehostet **oder** OpenRouter).
-1. **LiteLLM**: `pip install 'litellm[proxy]'`, `config.yaml` mit `model_list` (Modellnamen laut Anbieter), `litellm --config config.yaml --port 4000`. Master-Key setzen.
-   **OpenRouter**: Konto, API-Key, `LLM_GATEWAY_URL=https://openrouter.ai/api/v1`.
-2. Modelle laut Spec (Gemma 4 26B A4B Standard, Qwen 3.5/3.6 Herausforderer, Gemma 4 E4B/Qwen ~9B für Bewertung, Gemma 4 31B+ für schwierige Sprachen): **die exakten Modell-IDs des gewählten Hosts eintragen** – nichts davon ist im Code fest verdrahtet **[UNVERIFIZIERT]**.
-3. Env (nur `apps/api/.env`):
-   ```
-   LLM_GATEWAY_URL=https://<host>/v1
-   LLM_API_KEY=<key>
-   LLM_MODEL_DEFAULT=<model-id>
-   LLM_MODEL_EVAL=<kleines-modell>
-   LLM_MODEL_PREMIUM=<grosses-modell>
-   LLM_FAILOVER_MODELS=<id1>,<id2>
-   ```
-4. Test: `python scripts/smoketest_providers.py --only llm` (prüft Schema-Konformität und gibt Latenz/Kosten je Tier aus). Vergleich der Modelle: `python scripts/bakeoff.py --language es --models a,b`.
-5. Fallstricke: Nicht jedes Modell unterstützt `response_format=json_object` – notfalls im Adapter entfernen; die Schema-Validierung fängt Fehler trotzdem ab. Kosten pro Aufruf kommen aus dem LiteLLM-Header `x-litellm-response-cost`, sonst aus `costs.llm_cents_per_1k_tokens` in `remote_config.json` (Preis prüfen).
+Die [Deployment-Anleitung](FIREBASE_SERVER_DEPLOY.md) beschreibt Firebase, lokale Server-Datenhaltung, Auth-Emulator und die Übernahme eines bestehenden Supabase-Bestands.
 
-**Kleinstes Setup für den Prototyp:** Groq kann denselben API-Key für Whisper-STT und das OpenAI-kompatible LLM-Gateway verwenden. Dann `LLM_GATEWAY_URL=https://api.groq.com/openai/v1`, `LLM_API_KEY` gleich `GROQ_API_KEY` und `LLM_MODEL_DEFAULT=openai/gpt-oss-20b` setzen. Das Modell unterstützt den im Adapter verwendeten JSON-Modus. STT wird mit `whisper-large-v3-turbo` aufgerufen. So ist für den Sprachdialog nur ein externer Schlüssel nötig; die verbrauchsabhängige Nutzung ist kostenpflichtig und die aktuellen Anbieterlimits gelten.
+## 2. Microsoft Foundry Prompt Agent
+
+1. In Microsoft Foundry den Agenten `learni` auswählen. Der Agent bestimmt das verwendete Modell-Deployment.
+2. In `apps/api/.env` Projekt-URL, Agentennamen und den Projektschlüssel von der Foundry-Projektstartseite eintragen. Eine konkrete Agentenversion lässt sich beim Projektaufruf optional festlegen.
+   ```
+   LLM_PROVIDER=foundry
+   FOUNDRY_PROJECT_ENDPOINT=https://<resource>.services.ai.azure.com/api/projects/<project>
+   FOUNDRY_AGENT_NAME=learni
+   FOUNDRY_AGENT_VERSION=
+   FOUNDRY_API_KEY=
+   FOUNDRY_AGENT_ENDPOINT=
+   ```
+3. Für Microsoft Entra ID bleibt `FOUNDRY_API_KEY` leer. Mit `FOUNDRY_AGENT_ENDPOINT=https://<resource>.services.ai.azure.com/api/projects/<project>/agents/<agent>/endpoint/protocols/openai` verwendet das Backend den dedizierten Responses-Endpunkt und die in Foundry dafür konfigurierte Version. Bei leerem Agenten-Endpunkt verwendet Entra ID den Projekt-Endpunkt. Lokal über `azd auth login` oder `az login` anmelden. In Azure benötigt die Managed Identity des Backends die Rollen für den gewählten Endpunkt. Für eine benutzerzugewiesene Managed Identity zusätzlich `AZURE_CLIENT_ID` setzen.
+4. Mit den Backend-Umgebungsvariablen `python scripts/smoketest_providers.py --only llm` ausführen. Der Test prüft das Antwortschema und meldet Modell, Latenz und geschätzte Kosten. Die Kostenschätzung verwendet `costs.llm_cents_per_1k_tokens` aus `remote_config.json`.
 
 ## 3. Groq (STT: Whisper Large v3 Turbo)
 1. console.groq.com → API Keys → neuen Key erzeugen.
@@ -69,7 +54,7 @@ Im Web- und nativen App-Testmodus spricht die App Mock-TTS-Antworten mit der Ger
 2. Produkte in App Store Connect anlegen (Abo-Gruppe „Learni Pro“, monatlich + jährlich, **7 Tage Trial** als Einführungsangebot), in RevenueCat importieren, **Entitlement `pro`** anlegen und Produkte zuordnen, Offering „default“ mit Packages *Monthly* und *Annual*.
 3. Öffentlicher SDK-Key (`appl_…`) → `EXPO_PUBLIC_REVENUECAT_IOS_KEY` in `apps/mobile/.env`.
 4. Webhook: Integrationen → Webhooks → URL `https://<api-host>/v1/webhooks/revenuecat`, *Authorization header value* = ein langes Zufallsgeheimnis → identisch als `REVENUECAT_WEBHOOK_SECRET` in `apps/api/.env`.
-5. **App-User-ID = Supabase-User-ID** (macht `purchases.init(userId)` automatisch). Anonyme IDs werden im Webhook ignoriert.
+5. **App-User-ID = Firebase-UID** (macht `purchases.init(userId)` automatisch). Anonyme IDs werden im Webhook ignoriert.
 6. Test: In RevenueCat „Send test event“ (Antwort `ok`), Sandbox-Kauf mit Sandbox-Tester; Status danach in `/v1/state`.
 7. Fallstricke: Ohne Key oder in Expo Go schaltet der **Sandbox-Mock** Free/Pro im Test um (Profil → „Test: → Pro“). RevenueCat braucht einen Dev Build (natives Modul). Ablauf/Kündigung: `EXPIRATION` setzt zurück auf Free, `CANCELLATION` lässt den Zugang bis zum Ablauf.
 
@@ -83,20 +68,17 @@ Im Web- und nativen App-Testmodus spricht die App Mock-TTS-Antworten mit der Ger
 
 ## 8. Apple Developer (Sign in with Apple, TestFlight)
 1. Apple-Developer-Konto (99 $/Jahr). Identifiers → App-ID `app.learni.mobile` mit Capability **Sign in with Apple**.
-2. Supabase: Authentication → Providers → Apple aktivieren, *Client IDs* = Bundle-ID (nativer Flow `signInWithIdToken`).
+2. In Firebase Authentication den Apple-Anbieter für die registrierte iOS-App konfigurieren. Die App tauscht das native Apple-ID-Token mit Nonce gegen eine Firebase-Sitzung.
 3. TestFlight: siehe `docs/RELEASE_IOS.md`.
 4. Fallstricke: Der native Apple-Login funktioniert nur im Dev Build/auf dem Gerät, nicht in Expo Go mit fremder Bundle-ID. Sign in with Apple ist Pflicht, sobald andere Social-Logins angeboten werden.
 
 ## 9. Google Sign-In
-1. Google Cloud Console → OAuth-Zustimmungsbildschirm konfigurieren, OAuth-Client (Web) erzeugen.
-2. Supabase: Providers → Google, Client ID/Secret eintragen, Redirect-URL von Supabase im Google-Client als autorisierte Weiterleitung hinterlegen.
-3. Die App nutzt den OAuth-Browser-Flow (`signInWithOAuth` + `expo-web-browser`, Redirect `learni://auth-callback`); funktioniert auch in Expo Go über das Expo-Schema **[UNVERIFIZIERT]**.
 
-## 10. n8n (später: E-Mail-Versand, Automationen)
-Nur die Schnittstelle ist vorbereitet, **keine Zugangsdaten eingetragen**.
-1. `N8N_BASE_URL=https://n8n.reglerproductions.com`, `N8N_WEBHOOK_SECRET=<langes Geheimnis>` in `apps/api/.env` (Base-URL muss `https` und öffentlich sein, SSRF-Schutz).
-2. In n8n Webhook-Knoten mit Pfad `learni-<event>` (Punkte → Bindestriche, z. B. `learni-user-deleted`) und Signaturprüfung: Header `X-Learni-Timestamp`, `X-Learni-Signature` = HMAC-SHA256 über `<timestamp>.<body>` mit dem Secret; Zeitstempel > 5 min alt ablehnen.
-3. Aufruf im Code: `learni_api.n8n.notify(settings, "user.deleted", {...})`.
+Google als Firebase-Anbieter aktivieren, die Geräte-Apps mit Bundle-ID bzw. Package und SHA-Fingerabdrücken registrieren und die OAuth-Client-IDs aus der Deployment-Anleitung setzen. Web verwendet das Firebase-Popup. iOS und Android benötigen einen Development Build oder Release Build.
+
+## 10. n8n
+
+Der [Learni-Workflow](../apps/api/n8n/README.md) verschickt E-Mail-Codes für Passwort-Logins und Transaktionsmails. Bestätigung und Passwort-Reset kommen aus Firebase Auth.
 
 ---
 

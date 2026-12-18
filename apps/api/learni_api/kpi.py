@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date, datetime
+from math import isfinite
 from typing import Any
 
 from .store import Store
@@ -10,6 +11,14 @@ from .store import Store
 
 def _d(v: Any) -> date:
     return v.date() if isinstance(v, datetime) else datetime.fromisoformat(str(v)).date()
+
+
+def _ad_revenue_cents(event: dict[str, Any]) -> float:
+    try:
+        cents = float((event.get("props") or {}).get("revenue_cents", 0))
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return cents if isfinite(cents) and cents >= 0 else 0.0
 
 
 def retention(store: Store, day_n: int, as_of: date) -> float | None:
@@ -36,7 +45,7 @@ def report(store: Store, as_of: date, latency_p95_ms: float | None = None) -> di
     trials = len({e["user_id"] for e in by_name["trial_start"]})
     converted = len({e["user_id"] for e in by_name["trial_converted"]})
     cogs_cents = sum(float(u.get("cost_cents", 0.0)) for u in usage)
-    ad_rev = sum(float((e.get("props") or {}).get("revenue_cents", 0.0)) for e in by_name["ad_impression"] if _d(e["ts"]) == as_of)
+    ad_rev = sum(_ad_revenue_cents(e) for e in by_name["ad_impression"] if _d(e["ts"]) == as_of)
     voice, errors = defaultdict(int), defaultdict(int)
     for e in by_name["voice_turn"]:
         voice[e.get("language") or "?"] += 1

@@ -13,6 +13,7 @@ service-account*.json
 
 # Node / Expo
 node_modules/
+node_modules [0-9]*
 .expo/
 .expo-shared/
 dist/
@@ -44,6 +45,7 @@ supabase/.temp/
 
 # Generated audio / caches / local data
 var/
+/output/
 .audio-cache/
 *.wav
 !apps/mobile/assets/sfx/*.wav

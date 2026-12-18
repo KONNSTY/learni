@@ -25,8 +25,9 @@ def load_schema(name: str) -> dict:
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch, tmp_path):
     for k in list(__import__("os").environ):
-        if k.startswith(("SUPABASE_", "LLM_", "GROQ_", "ELEVENLABS_", "AZURE_", "REVENUECAT_", "N8N_", "PIPER_", "FLAG_", "TTS_")):
+        if k.startswith(("FIREBASE_", "FIRESTORE_", "DATABASE_", "GOOGLE_APPLICATION_CREDENTIALS", "EMAIL_MFA_", "PRIVATE_AUDIO_", "LLM_", "FOUNDRY_", "GROQ_", "ELEVENLABS_", "AZURE_", "REVENUECAT_", "N8N_", "PIPER_", "FLAG_", "TTS_")):
             monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("APP_ENV", "dev")
     monkeypatch.setenv("AUDIO_CACHE_DIR", str(tmp_path / "audio"))
 
 

@@ -1,0 +1,116 @@
+{
+  "language": "es",
+  "source": {
+    "publisher": "Foreign Service Institute",
+    "title": "Spanish Basic Course, Volume 1",
+    "url": "https://www.livelingua.com/fsi/Fsi-SpanishBasicCourse-Volume1-StudentText.pdf",
+    "rights": "Learni uses adapted lesson facts, common expressions and original practice cues; full-source rights outside the US are unconfirmed",
+    "rights_url": "https://www.livelingua.com/fsi/%26lang%3Den",
+    "sha256": "e6246a3271146e2904c5518091155d94d472b447d3e4d17529ede432a23998c7"
+  },
+  "lessons": [
+    {
+      "id": "es-01",
+      "objective_evidence": ["(?:hola|buenos días|buenas tardes) (?:learni )?cómo (?:estás|está|te va)"],
+      "reference": "1 · Useful Phrases",
+      "page": 14,
+      "title": {
+        "de": "Begrüßen und vorstellen",
+        "en": "Greetings and introductions"
+      },
+      "goal": {
+        "de": "Begrüße Learni und frag, wie es ihm geht.",
+        "en": "Greet Learni and ask how they are doing."
+      },
+      "passages": [
+        "Buenos días / Buenas tardes. ¿Cómo está? Muy bien, gracias.",
+        "Practise greetings for different times of day and a polite reply."
+      ]
+    },
+    {
+      "id": "es-02",
+      "reference": "2 · Useful Phrases",
+      "page": 42,
+      "title": {
+        "de": "Um einen Gegenstand bitten",
+        "en": "Ask for an object"
+      },
+      "goal": {
+        "de": "Frag höflich nach einem Gegenstand und reagiere auf die Antwort.",
+        "en": "Ask politely for a familiar object and react to the reply."
+      },
+      "passages": [
+        "¿Tiene un lápiz? Sí, tengo uno. No, no tengo.",
+        "Practise classroom expressions and brief questions with tener."
+      ]
+    },
+    {
+      "id": "es-03",
+      "reference": "3 · White’s Arrival in Surlandia",
+      "page": 80,
+      "title": {
+        "de": "Im Hotel ankommen",
+        "en": "Arrive at a hotel"
+      },
+      "goal": {
+        "de": "Sprich mit Learni über dein Hotelzimmer.",
+        "en": "Talk with Learni about your hotel room."
+      },
+      "passages": [
+        "la habitación, la llave, las maletas. ¿Le gusta la habitación?",
+        "Use a hotel arrival scene with room preferences."
+      ]
+    },
+    {
+      "id": "es-04",
+      "reference": "4 · White Meets Molina at the Embassy",
+      "page": 116,
+      "title": {
+        "de": "Eine Taxifahrt bezahlen",
+        "en": "Pay for a taxi ride"
+      },
+      "goal": {
+        "de": "Frag nach dem Preis und bestätige den Betrag.",
+        "en": "Ask for the fare and confirm the amount."
+      },
+      "passages": [
+        "¿Cuánto le debo? Son … pesos.",
+        "Simulate paying a taxi driver in an everyday setting."
+      ]
+    },
+    {
+      "id": "es-05",
+      "reference": "5 · First Day at Work",
+      "page": 158,
+      "title": {
+        "de": "Am ersten Arbeitstag",
+        "en": "First day at work"
+      },
+      "goal": {
+        "de": "Begrüße einen Kollegen und bitte bei Bedarf um Hilfe.",
+        "en": "Greet a colleague and ask for help if needed."
+      },
+      "passages": [
+        "el escritorio, necesitar, avisar, muchas gracias.",
+        "Make a short exchange about settling in at an office."
+      ]
+    },
+    {
+      "id": "es-06",
+      "reference": "6 · Lunch Together",
+      "page": 190,
+      "title": {
+        "de": "Im Restaurant bestellen",
+        "en": "Order lunch"
+      },
+      "goal": {
+        "de": "Bitte um die Karte und bestelle etwas zu essen.",
+        "en": "Ask for the menu and order something to eat."
+      },
+      "passages": [
+        "una mesa, la carta, pedir, comer. Quisiera …",
+        "Take turns as a diner and server in a short role-play."
+      ]
+    }
+  ]
+}

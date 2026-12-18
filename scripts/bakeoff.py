@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Quality Bake-off (Spec 5.1, Phase 0): 30-50 Testdialoge je Sprache gegen konfigurierbare Modelle.
+"""Quality Bake-off (Spec 5.1, Phase 0): 30-50 Testdialoge je Sprache gegen konfigurierbare Foundry-Agenten.
 
-  python scripts/bakeoff.py --language es --models modelA,modelB --dialogs 30 --out bakeoff_es.md
-Ohne Gateway-Keys laeuft der Mock (nur zum Testen des Ablaufs). Ausgabe: Markdown- und CSV-Tabelle mit automatischen
+  python scripts/bakeoff.py --language es --agents tutorA,tutorB --dialogs 30 --out bakeoff_es.md
+Ohne Foundry-Konfiguration laeuft der Mock (nur zum Testen des Ablaufs). Ausgabe: Markdown- und CSV-Tabelle mit automatischen
 Metriken (valides Schema, Wortschatz-Quote, Laenge, Leak) und LEEREN Spalten fuer Muttersprachler-Bewertung
 (Grammatik, Natuerlichkeit, Level-Treue, Halluzinationen; 1-5).
 """
@@ -11,6 +11,7 @@ import asyncio
 import csv
 import io
 import json
+from dataclasses import replace
 
 import _bootstrap  # noqa: F401
 from _bootstrap import ROOT
@@ -19,7 +20,7 @@ from learni_api.config import RemoteConfig, Settings
 from learni_api.content import ContentLibrary
 from learni_api.guardrails import GuardrailError, unknown_word_ratio, validate_llm_turn, wrap_user_text
 from learni_api.prompts import PromptLibrary
-from learni_api.providers.llm_gateway import GatewayLLM
+from learni_api.providers.factory import build_providers
 from learni_api.providers.mock import MockLLM
 
 TEMPLATES = ["Hola, quiero practicar.", "Wie sage ich '{tr}'?", "Can we talk about {tr}?", "{lemma}", "Repeat please: {lemma}", "Ich verstehe nicht.", "Slower, please.", "What does '{lemma}' mean?"]
@@ -54,20 +55,21 @@ async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--language", required=True)
     ap.add_argument("--level", default="A1")
-    ap.add_argument("--models", default="", help="kommagetrennte Gateway-Modell-IDs; leer = Mock")
+    ap.add_argument("--agents", default="", help="Kommagetrennte Foundry-Agentennamen; leer = Mock")
     ap.add_argument("--dialogs", type=int, default=30)
     ap.add_argument("--out", default="bakeoff.md")
     a = ap.parse_args()
     s = Settings.from_env()
     lib, prompts = ContentLibrary(s.content_dir, True), PromptLibrary(s.content_dir)
     dialogs = build_dialogs(lib, a.language, a.level, max(30, min(a.dialogs, 50)))
-    models = [m for m in a.models.split(",") if m]
+    agents = [name.strip() for name in a.agents.split(",") if name.strip()]
     runners = []
-    if models and s.llm_gateway_url and s.llm_api_key:
-        for m in models:
-            runners.append((m, GatewayLLM(s.llm_gateway_url, s.llm_api_key, {"default": m}, [], float(RemoteConfig(s).get("costs", "llm_cents_per_1k_tokens", default=0.03)))))
+    if agents and s.llm_provider == "foundry" and s.foundry_project_endpoint:
+        for name in agents:
+            settings = replace(s, foundry_agent_name=name, foundry_agent_version="")
+            runners.append((name, build_providers(settings, RemoteConfig(settings)).llm))
     else:
-        print("Kein Gateway konfiguriert -> Mock-Lauf (nur Ablauftest, keine Qualitaetsaussage).")
+        print("Mock-Lauf (nur Ablauftest, keine Qualitaetsaussage).")
         runners.append(("mock", MockLLM(a.language)))
     md, buf = [f"# Bake-off {a.language} {a.level}\n"], io.StringIO()
     w = csv.writer(buf)

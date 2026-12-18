@@ -45,7 +45,7 @@ export function PaywallScreen({ navigation, route }: NativeStackScreenProps<Root
       </View>
       <View style={{ gap: th.space.sm }}>
         <Button testID="paywall-buy" label={t("paywall.cta")} loading={busy === "buy"} onPress={() => void buy()} />
-        {offersRewardedAd(trigger) ? <Button testID="paywall-ad" variant="secondary" label={t("paywall.ad")} loading={busy === "ad"} onPress={() => void ad()} /> : <Button variant="secondary" label={t("common.later")} onPress={close} />}
+        {offersRewardedAd(trigger) && config?.feature_flags.rewarded_ad_available !== false ? <Button testID="paywall-ad" variant="secondary" label={t("paywall.ad")} loading={busy === "ad"} onPress={() => void ad()} /> : <Button variant="secondary" label={t("common.later")} onPress={close} />}
         {getPurchases().sandbox && <Text variant="caption" color="textMuted" center>{t("paywall.sandbox")}</Text>}
         <Text variant="caption" color="textMuted" center>{t("paywall.legal")}</Text>
         <Button variant="ghost" label={t("paywall.restore")} onPress={() => void restorePurchases()} />

@@ -2,11 +2,12 @@ openapi: 3.1.0
 info:
   title: Learni API
   version: 1.0.0
-  description: Contract-first. Aenderungen nur abwaertskompatibel oder mit Versionssprung (/v2).
+  description: Authentifizierte Firebase-Sitzungen senden das Firebase-ID-Token und den Learni-Sitzungsnachweis.
 servers:
   - url: http://localhost:8000
 security:
   - bearerAuth: []
+    emailSession: []
 paths:
   /health:
     get:
@@ -14,6 +15,11 @@ paths:
       summary: Liveness
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Health" } } } }
+  /ready:
+    get:
+      security: []
+      summary: Bereitschaft der API und der Datenbank
+      responses: { "200": { description: bereit }, "503": { description: vorübergehend nicht verfügbar } }
   /v1/config:
     get:
       security: []
@@ -48,26 +54,54 @@ paths:
       responses:
         "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/AuthTokenResponse" } } } }
         "401": { description: Ungueltige Zugangsdaten }
+  /v1/auth/email/verify:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Sendet den Firebase-Bestätigungslink über den Domain-Mailserver
+      responses:
+        "204": { description: Versand erfolgreich oder Adresse bereits bestätigt }
+        "404": { description: Domain-Mail im Zielsystem nicht konfiguriert }
+        "429": { description: Versandlimit erreicht }
+        "503": { description: Auth- oder Maildienst nicht verfügbar }
+  /v1/auth/password/reset:
+    post:
+      security: []
+      summary: Nimmt eine Anfrage zum Zurücksetzen des Firebase-Passworts entgegen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        "202": { description: Anfrage angenommen, unabhängig vom Kontostatus }
+        "404": { description: Domain-Mail im Zielsystem nicht konfiguriert }
+        "429": { description: Versandlimit erreicht }
   /v1/auth/email-mfa/start:
     post:
-      security: []
-      summary: Passwort prüfen und eine kurzlebige E-Mail-Code-Challenge starten; liefert keine Session
-      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EmailMFARequest" } } } }
+      security: [{ bearerAuth: [] }]
+      summary: Sendet einen Challenge-Code an die bestätigte Firebase-E-Mail-Adresse
       responses:
         "200": { description: Code gesendet, content: { application/json: { schema: { $ref: "#/components/schemas/EmailMFAChallenge" } } } }
-        "401": { description: Ungueltige Zugangsdaten }
-        "429": { description: Rate limit exceeded }
-        "503": { description: Auth- oder Maildienst nicht verfuegbar }
+        "401": { description: Ungültiges Firebase-ID-Token }
+        "403": { description: E-Mail nicht bestätigt oder seit der MFA-Bindung geändert }
+        "429": { description: Zu viele Versuche }
+        "503": { description: Auth- oder Maildienst nicht verfügbar }
   /v1/auth/email-mfa/verify:
     post:
-      security: []
-      summary: E-Mail-Code verifizieren und danach eine Supabase-Session ausstellen
+      security: [{ bearerAuth: [] }]
+      summary: Erstellt nach Codeprüfung den Sitzungsnachweis für X-Learni-Session
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EmailMFAVerifyRequest" } } } }
       responses:
-        "200": { description: Authentifizierte Supabase-Session, content: { application/json: { schema: { $ref: "#/components/schemas/EmailMFASession" } } } }
-        "401": { description: Ungueltiger oder abgelaufener Code }
-        "429": { description: Rate limit exceeded }
-        "503": { description: Auth- oder Challenge-Speicher nicht verfuegbar }
+        "200": { description: Sitzungsnachweis, content: { application/json: { schema: { $ref: "#/components/schemas/EmailMFASession" } } } }
+        "401": { description: Ungültiger oder abgelaufener Code }
+        "403": { description: E-Mail nicht bestätigt oder seit der MFA-Bindung geändert }
+        "429": { description: Zu viele Versuche }
+        "503": { description: Auth- oder Challenge-Speicher nicht verfügbar }
   /v1/profile:
     get:
       summary: Profil lesen
@@ -107,6 +141,63 @@ paths:
       summary: Lektion abschliessen (XP, Streak, Tagesziel)
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LessonCompleteRequest" } } } }
       responses: { "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/EventsResponse" } } } } }
+  /v1/studio:
+    get:
+      summary: Quellengestützter Lehrplan und persönlicher Lernstand
+      parameters:
+        - { name: language, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Lernpfad der gewählten Sprache
+          content: { application/json: { schema: { $ref: "#/components/schemas/StudioState" } } }
+        "404": { description: Unbekannte Sprache oder fehlender Lernpfad }
+  /v1/studio/notes:
+    get:
+      summary: Eigene Studionotizen für eine Sprache abrufen
+      parameters:
+        - { name: language, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Neueste Notizen zuerst
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/StudioNote" } }
+        "404": { description: Unbekannte Sprache }
+    post:
+      summary: Eigene Studionotiz hinzufügen
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/StudioNoteRequest" } } }
+      responses:
+        "201":
+          description: Gespeicherte Notiz
+          content: { application/json: { schema: { $ref: "#/components/schemas/StudioNote" } } }
+        "404": { description: Unbekannte Sprache }
+        "409": { description: Notizlimit der Sprache erreicht }
+        "422": { description: Ungültige Eingabe }
+  /v1/studio/notes/{note_id}:
+    delete:
+      summary: Eigene Studionotiz löschen
+      parameters:
+        - { name: note_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: language, in: query, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Notiz gelöscht }
+        "404": { description: Sprache oder Notiz nicht gefunden }
+  /v1/studio/turn:
+    post:
+      summary: Gespräch mit Learni anhand der ausgewählten Lektion
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/StudioTurnRequest" } } }
+      responses:
+        "200":
+          description: Sprachantwort, Untertitel und Lernstand
+          content: { application/json: { schema: { $ref: "#/components/schemas/StudioReply" } } }
+        "402": { description: Es sind keine aktiven Credits verfügbar }
+        "403": { description: Für Audio fehlt die Einwilligung }
+        "404": { description: Die Lektion gehört nicht zur gewählten Sprache }
+        "429": { description: Das Nutzungsbudget ist erreicht }
   /v1/voice/turn:
     post:
       summary: Ein Sprach-Turn (STT, LLM, TTS). Audio wird nie gespeichert.
@@ -114,8 +205,43 @@ paths:
       responses: { "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/VoiceTurnResponse" } } } } }
   /v1/ads/rewarded:
     post:
-      summary: Freiwillige Rewarded Ad wurde angesehen -> 1 Herz
+      summary: Lokale Entwicklungsprämie
       responses: { "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/EventsResponse" } } } } }
+  /v1/ads/rewarded/intent:
+    post:
+      summary: Ticket für serverseitig geprüfte Belohnung erstellen
+      parameters:
+        - { name: language, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Verschlüsseltes Ticket für AdMob custom_data
+          content:
+            application/json:
+              schema: { type: object, required: [ticket], properties: { ticket: { type: string } } }
+        "503": { description: Serverseitige Prüfung nicht konfiguriert }
+  /v1/ads/rewarded/status:
+    post:
+      summary: Verbuchung für ein eigenes Werbeticket prüfen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [ticket], properties: { ticket: { type: string, maxLength: 800 } } }
+      responses:
+        "200":
+          description: Status der Belohnung
+          content:
+            application/json:
+              schema: { type: object, required: [status], properties: { status: { enum: [pending, granted, rejected] } } }
+        "404": { description: Ticket gehört nicht zum Konto }
+  /v1/ads/rewarded/admob:
+    get:
+      security: []
+      summary: Signierter AdMob-Callback zur einmaligen Buchung
+      responses:
+        "200": { description: Callback bestätigt }
+        "400": { description: Callback ungültig }
+        "503": { description: Verifikation vorübergehend nicht verfügbar }
   /v1/explain:
     post:
       summary: Kurzerklaerung eines Items in der UI-Sprache (gecacht)
@@ -136,8 +262,21 @@ paths:
       responses: { "200": { description: ok, content: { application/json: { schema: { type: object, additionalProperties: true } } } } }
   /v1/account:
     delete:
-      summary: Konto vollstaendig loeschen (inkl. Lernermodell und KI-Profil)
-      responses: { "204": { description: geloescht } }
+      summary: Löscht App-Daten, private Audios und das Firebase-Konto
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, token_type]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 8192 }
+                token_type: { enum: [CODE, ACCESS_TOKEN] }
+      responses:
+        "204": { description: gelöscht }
+        "403": { description: erneute Anmeldung oder Apple-Autorisierung erforderlich }
+        "503": { description: Löschung vorübergehend nicht verfügbar }
   /v1/analytics/events:
     post:
       summary: KPI-Events
@@ -149,6 +288,24 @@ paths:
       summary: RevenueCat-Webhook (Signaturpruefung per Authorization-Header)
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "200": { description: ok }, "401": { description: ungueltige Signatur } }
+  /v1/webhooks/stripe:
+    post:
+      security: []
+      summary: Signierter Stripe-Webhooks für Abonnements
+      responses: { "200": { description: ok }, "400": { description: ungültige Signatur }, "503": { description: vorübergehend nicht verfügbar } }
+  /v1/private-audio/{name}:
+    get:
+      summary: Personalisierte Tutor-Audiodatei der eigenen UID abrufen
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Tutor-Audio
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+        "401": { description: Anmeldung erforderlich }
+        "404": { description: Datei nicht gefunden oder abgelaufen }
   /v1/dev/membership:
     post:
       summary: NUR APP_ENV=dev - Mock-Sandbox schaltet Free/Pro
@@ -156,7 +313,8 @@ paths:
       responses: { "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/UserState" } } } }, "404": { description: nicht in Produktion } }
 components:
   securitySchemes:
-    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: Firebase ID token }
+    emailSession: { type: apiKey, in: header, name: X-Learni-Session, description: Für authentifizierte Firebase-Sitzungen erforderlich }
   schemas:
     Health:
       type: object
@@ -196,20 +354,11 @@ components:
       properties:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 1, maxLength: 128 }
-    EmailMFARequest:
-      type: object
-      additionalProperties: false
-      required: [email, password]
-      properties:
-        email: { type: string, format: email, maxLength: 254 }
-        password: { type: string, minLength: 1, maxLength: 128 }
     EmailMFAVerifyRequest:
       type: object
       additionalProperties: false
-      required: [email, password, challenge_id, code]
+      required: [challenge_id, code]
       properties:
-        email: { type: string, format: email, maxLength: 254 }
-        password: { type: string, minLength: 1, maxLength: 128 }
         challenge_id: { type: string, format: uuid }
         code: { type: string, pattern: "^[0-9]{6}$" }
     EmailMFAChallenge:
@@ -221,14 +370,10 @@ components:
         challenge_id: { type: string, format: uuid }
     EmailMFASession:
       type: object
-      required: [access_token, refresh_token]
+      additionalProperties: false
+      required: [session_proof]
       properties:
-        access_token: { type: string }
-        refresh_token: { type: string }
-        expires_in: { type: integer }
-        expires_at: { type: integer }
-        token_type: { type: string }
-        user: { type: object, additionalProperties: true }
+        session_proof: { type: string, minLength: 43, maxLength: 43 }
     AuthTokenResponse:
       type: object
       required: [token, user_id]
@@ -245,6 +390,13 @@ components:
         age_bracket: { enum: [under_16, "16_17", "18_plus"] }
         settings: { $ref: "#/components/schemas/Settings" }
         consents: { $ref: "#/components/schemas/Consents" }
+        interests: { $ref: "#/components/schemas/LearnerInterests" }
+    LearnerInterests:
+      type: object
+      additionalProperties: false
+      properties:
+        hobbies: { type: [string, "null"], maxLength: 120 }
+        favorite_animal: { type: [string, "null"], maxLength: 50 }
     Settings:
       type: object
       additionalProperties: false
@@ -273,6 +425,7 @@ components:
         avatar: { type: object, additionalProperties: true }
         settings: { $ref: "#/components/schemas/Settings" }
         consents: { $ref: "#/components/schemas/Consents" }
+        interests: { $ref: "#/components/schemas/LearnerInterests" }
     Membership:
       type: object
       required: [tier, status]
@@ -300,6 +453,94 @@ components:
         membership: { $ref: "#/components/schemas/Membership" }
         learning: { $ref: "#/components/schemas/LearningState" }
         budget: { $ref: "#/components/schemas/BudgetState" }
+    StudioState:
+      type: object
+      required: [source, lessons, level, xp, hearts, streak_days, spoken_turns, practice_focus, turns_per_lesson, credits]
+      properties:
+        source:
+          type: object
+          required: [title, publisher, url, rights, rights_url, sha256]
+          properties:
+            title: { type: string }
+            publisher: { type: string }
+            url: { type: string, format: uri }
+            rights: { type: string }
+            rights_url: { type: string, format: uri }
+            sha256: { type: string }
+        lessons:
+          type: array
+          items:
+            type: object
+            required: [id, title, goal, reference, page, source_url, spoken_turns, completed, objective_demonstrated]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              goal: { type: string }
+              reference: { type: string }
+              page: { type: integer, minimum: 0 }
+              source_url: { type: string, format: uri }
+              spoken_turns: { type: integer, minimum: 0 }
+              completed: { type: boolean }
+              objective_demonstrated: { type: boolean }
+        level: { enum: [A1, A2, B1, B2] }
+        xp: { type: integer }
+        hearts: { type: [integer, "null"] }
+        streak_days: { type: integer }
+        spoken_turns: { type: integer }
+        practice_focus: { type: array, items: { enum: [vocabulary, grammar, comprehension] } }
+        turns_per_lesson: { type: integer }
+        credits:
+          type: object
+          required: [remaining, limit]
+          properties:
+            remaining: { type: integer }
+            limit: { type: integer }
+    StudioNote:
+      type: object
+      required: [note_id, body, created_at]
+      properties:
+        note_id: { type: string, format: uuid }
+        body: { type: string, minLength: 1, maxLength: 400 }
+        created_at: { type: string, format: date-time }
+    StudioNoteRequest:
+      type: object
+      additionalProperties: false
+      required: [language, body]
+      properties:
+        language: { type: string, pattern: "^[a-z]{2,3}(-[A-Z]{2})?$" }
+        body: { type: string, minLength: 1, maxLength: 400 }
+    StudioTurnRequest:
+      type: object
+      required: [language, lesson_id]
+      additionalProperties: false
+      properties:
+        language: { type: string }
+        lesson_id: { type: string, pattern: "^[a-z0-9-]{1,48}$" }
+        opening: { type: boolean }
+        audio_b64: { type: string, maxLength: 8000000 }
+        audio_seconds: { type: number, minimum: 0, maximum: 60 }
+        audio_mime: { enum: [audio/wav, audio/mp4, audio/mpeg, audio/webm, audio/ogg] }
+        text: { type: string, maxLength: 500 }
+        slow: { type: boolean }
+    StudioReply:
+      type: object
+      required: [transcript, caption, translation, hint, test_mode, audio, state]
+      properties:
+        transcript: { type: string }
+        caption: { type: [string, "null"] }
+        translation: { type: [string, "null"] }
+        hint: { type: [string, "null"] }
+        test_mode: { type: boolean }
+        audio:
+          type: array
+          items:
+            type: object
+            required: [text, audio_url, mock]
+            properties:
+              text: { type: string }
+              audio_url: { type: [string, "null"] }
+              mock: { type: boolean }
+        state: { $ref: "#/components/schemas/StudioState" }
     LearningState:
       type: object
       properties:

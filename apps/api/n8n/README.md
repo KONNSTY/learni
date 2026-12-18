@@ -1,12 +1,11 @@
-# Learni account and billing mail workflow
+# Learni account and billing emails
 
-Import `learni-account-mail.json` into the **Personal** project in n8n. Configure the imported nodes before activating:
+Import the [workflow](learni-account-mail.json) into the isolated n8n test instance. Configure the webhook HTTP Header Auth credential with the header `Authorization` and value `Bearer <N8N_WEBHOOK_SECRET>`. Configure Brevo separately through the mail node's HTTP Header Auth credential. Set `N8N_BASE_URL`, `N8N_WEBHOOK_SECRET` and the verified Brevo sender `LEARNI_BREVO_SENDER_EMAIL` in the API's server environment.
 
-1. On **Learni signed webhook**, select or create an HTTP Header Auth credential with header `Authorization` and value `Bearer <N8N_WEBHOOK_SECRET>`.
-2. On **Send transactional email with Brevo**, select or create an HTTP Header Auth credential with header `api-key` and the Brevo API key.
-3. Set the same random `N8N_WEBHOOK_SECRET` in `apps/api/.env`, and set `LEARNI_BREVO_SENDER_EMAIL` there to a sender address verified in Brevo. The API passes that configured sender to the workflow; this does not require n8n Variables.
-4. Test the imported workflow with synthetic data while it remains unpublished. Verify the Header Auth credential and Brevo API credential are the intended ones, and confirm the sender is verified. Publish only after that controlled test succeeds. The production webhook path is `/webhook/learni-account-mail`.
+The JavaScript Code runner needs access to the built-in `crypto` module. The workflow derives the HMAC key from the bearer header already verified by n8n, so it does not need access to the instance environment. Keep environment access blocked. If external task runners are enabled, set the module allowlist on the JavaScript runner. [n8n Code module allowlists](https://docs.n8n.io/hosting/configuration/configuration-examples/modules-in-code-node/)
 
-The API sends JSON with a Bearer secret over HTTPS. It also emits `X-Learni-Timestamp` and `X-Learni-Signature`; the imported workflow does **not** validate those HMAC headers. Only the webhook's n8n Header Auth credential is checked. Do not rely on HMAC verification until a verifier is added and tested. The workflow only sends allow-listed events. Subscription events are emitted by the Stripe adapter; Supabase Auth confirmation and password-reset messages require custom SMTP to be configured separately in Supabase (Brevo SMTP credentials).
+After Header Auth, the workflow verifies the timestamp and SHA-256 HMAC over the exact `signed_body` string. The allowed clock difference is two minutes. It handles sign-in codes and subscription confirmation and cancellation. Firebase sends verification and password reset emails directly. Disable execution payload storage so sign-in codes are excluded from workflow history.
 
-Stripe setup later: configure `/v1/webhooks/stripe` in Stripe and subscribe to `customer.subscription.created`, `customer.subscription.updated`, and `customer.subscription.deleted`. Set the signing secret as `STRIPE_WEBHOOK_SECRET`; the subscription should include `metadata.learni_user_id` (or `metadata.user_id`).
+PostgreSQL stores billing notifications in an outbox in the webhook transaction. An API worker retries failed deliveries and passes a stable idempotency key to Brevo. Brevo's documented deduplication window is 30 minutes. A delivery whose outcome stays unknown past that window can produce a duplicate. [Brevo idempotency](https://developers.brevo.com/docs/heterogenous-versions-batch-emails)
+
+Verify valid, expired and altered envelopes and a temporary Brevo failure in the isolated instance. Roll out the signed-envelope workflow and the matching API together so login-code delivery stays available. Test with a verified internal sender and recipients from the approved test list.

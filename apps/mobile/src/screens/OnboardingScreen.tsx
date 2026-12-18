@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { Button } from "../components/Button";
 import { OptionCard } from "../components/OptionCard";
 import { Screen } from "../components/Screen";
@@ -35,7 +35,7 @@ export function OnboardingScreen() {
   const q = questions[qi];
 
   const next = async () => {
-    if (step === "level") return setStep(level === "none" ? "goal" : "adaptive"); // Anfaenger brauchen keine Testfragen
+    if (step === "level") return setStep(Platform.OS === "web" || level === "none" ? "goal" : "adaptive");
     if (step === "adaptive") {
       const ans = [...answers, { item_id: q.item_id, correct: picked === q.answer }];
       setAnswers(ans); setPicked(null);

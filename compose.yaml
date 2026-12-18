@@ -1,0 +1,82 @@
+name: learni
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: learni_owner
+      POSTGRES_DB: learni
+      POSTGRES_PASSWORD: ${LEARNI_DB_OWNER_PASSWORD:?set LEARNI_DB_OWNER_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "learni_owner", "-d", "learni"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  migrate:
+    image: learni-api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: [python, -m, learni_api.db_migrate]
+    environment:
+      DATABASE_MIGRATION_URL: postgresql://learni_owner:${LEARNI_DB_OWNER_PASSWORD:?set LEARNI_DB_OWNER_PASSWORD}@db:5432/learni
+      DATABASE_URL: postgresql://learni_api:${LEARNI_DB_API_PASSWORD:?set LEARNI_DB_API_PASSWORD}@db:5432/learni
+    networks: [db]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: learni-api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - ${LEARNI_API_ENV_FILE:-./apps/api/.env}
+    environment:
+      APP_ENV: prod
+      DATABASE_URL: postgresql://learni_api:${LEARNI_DB_API_PASSWORD:?set LEARNI_DB_API_PASSWORD}@db:5432/learni
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/learni-firebase.json
+      AUDIO_CACHE_DIR: /var/lib/learni/public-audio
+      PRIVATE_AUDIO_DIR: /var/lib/learni/private-audio
+    ports:
+      - "127.0.0.1:${LEARNI_API_PORT:-8000}:8000"
+    volumes:
+      - public-audio:/var/lib/learni/public-audio
+      - private-audio:/var/lib/learni/private-audio
+      - type: bind
+        source: ${LEARNI_FIREBASE_CREDENTIALS_FILE:?set LEARNI_FIREBASE_CREDENTIALS_FILE}
+        target: /run/secrets/learni-firebase.json
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [db, outbound]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    restart: unless-stopped
+
+networks:
+  db:
+    internal: true
+  outbound:
+
+volumes:
+  postgres-data:
+  public-audio:
+  private-audio:

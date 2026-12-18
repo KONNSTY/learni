@@ -1,4 +1,4 @@
-"""Lokale Passwort-Authentifizierung (nur Dev/Test, ohne Supabase).
+"""Lokale Passwort-Authentifizierung (nur Dev/Test, ohne Firebase).
 
 Accounts werden in einer JSON-Datei gespeichert; Passwoerter als PBKDF2-HMAC-SHA256
 mit zufaelligem Salt. Es werden keine echten JWTs ausgestellt, sondern `dev:<user_id>`-Tokens,

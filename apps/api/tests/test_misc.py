@@ -41,6 +41,12 @@ def test_prod_serves_no_draft_content_and_api_says_so(tmp_path, settings):
 
     from learni_api.app import create_app
     settings.app_env = "prod"
+    settings.firebase_project_id = "demo-learni"
+    settings.public_base_url = "https://learni.example.test"
+    settings.private_audio_dir = tmp_path / "private"
+    settings.email_mfa_secret = "synthetic-test-secret-longer-than-32"
+    settings.n8n_webhook_secret = "synthetic-mail-secret"
+    settings.learni_brevo_sender_email = "test@example.test"
     c = TestClient(create_app(settings, MemoryStore()))
     # prod: kein Dev-Token -> hier direkt ueber Service pruefen
     svc = c.app.state.svc
@@ -204,7 +210,7 @@ def test_n8n_signed_request_and_noop_without_config():
     s = Settings(n8n_base_url="https://8.8.8.8", n8n_webhook_secret="topsecret")
     url, headers, body = n8n.build_request(s, "user.deleted", {"id": "x"}, now=1000)
     assert url.endswith("/webhook/learni-account-mail") and headers["X-Learni-Timestamp"] == "1000"
-    assert headers["X-Learni-Signature"] == security.sign("topsecret", "1000", body)
+    assert headers["X-Learni-Signature"] == security.sign("topsecret", "1000", json.loads(body)["signed_body"].encode())
     assert headers["Authorization"] == "Bearer topsecret"
     assert "topsecret" not in body.decode()
     with pytest.raises(RuntimeError):
@@ -218,7 +224,7 @@ def test_n8n_signed_request_and_noop_without_config():
 def test_feature_flags_default_off_and_env_override(monkeypatch):
     s = Settings.from_env()
     cfg = RemoteConfig(s)
-    assert not any(cfg.flag(k) for k in ("bot_protection", "captcha", "require_email_verification", "login_rate_limits"))
+    assert not any(cfg.flag(k) for k in ("bot_protection", "captcha", "login_rate_limits"))
     monkeypatch.setenv("FLAG_CAPTCHA", "true")
     assert RemoteConfig(Settings.from_env()).flag("captcha")
 
@@ -229,7 +235,7 @@ def test_openapi_valid_and_matches_routes(app):
     spec_ops = {(m.upper(), p) for p, item in spec["paths"].items() for m in item if m in ("get", "post", "patch", "delete")}
     app_ops = set()
     for r in app.routes:
-        if r.path.startswith("/v1") or r.path == "/health":
+        if r.path.startswith("/v1") or r.path in {"/health", "/ready"}:
             for m in r.methods - {"HEAD", "OPTIONS"}:
                 app_ops.add((m, r.path))
     undocumented = {o for o in app_ops if o not in spec_ops and not o[1].startswith(("/v1/audio", "/v1/internal"))}
@@ -298,12 +304,11 @@ def test_redis_rate_limiter_fixed_window_and_fallback():
         def __init__(self):
             self.d, self.ttl = {}, {}
 
-        def incr(self, k):
+        def eval(self, script, key_count, k, window):
+            assert key_count == 1
             self.d[k] = self.d.get(k, 0) + 1
+            self.ttl.setdefault(k, window)
             return self.d[k]
-
-        def expire(self, k, s):
-            self.ttl[k] = s
 
     r = FakeRedis()
     rl = security.RedisRateLimiter(r)
@@ -311,7 +316,7 @@ def test_redis_rate_limiter_fixed_window_and_fallback():
     assert rl.allow("other", "b", 1.0, 3) and list(r.ttl.values())[0] == 3
 
     class Broken:
-        def incr(self, k):
+        def eval(self, *args):
             raise ConnectionError("down")
 
     rl2 = security.RedisRateLimiter(Broken())

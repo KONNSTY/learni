@@ -1,76 +1,47 @@
-# Security-Audit
+# Security- und Code-Review
 
-Stand: nach Phase 6/7. Methode: statische Prüfung des Repos und der Git-Historie, automatisierte Regressionstests (`apps/api/tests/test_security.py`, `test_rls.py`, `test_guardrails.py`, `apps/mobile/tests/app.test.ts`), Abhängigkeits-Audits, Browser-E2E. Kein externer Penetrationstest.
+Stand 17. Dezember 2026. Geprüft wurde der lokale Arbeitsstand des Learni-Repositories mit API, Client, Datenbankmigrationen, Provider-Anbindungen, n8n-Workflow und Betriebsdateien. Drei unabhängige Quellcode-Reviews haben die Grenzen für Konten, Webhooks, Sprache, Datenbank und Dateizugriffe nachvollzogen. Der Codex-Security-Workbench-Start lief nach 300 Sekunden ohne Scan-ID in einen Timeout. Die Ergebnisse unten stammen aus dem Quellcode-Review und den lokal ausgeführten Tests.
 
-**Ergebnis: keine offenen kritischen oder hohen Funde.** Offene mittlere/niedrige Punkte stehen unten mit Begründung.
+## Behobene Befunde
 
-## Werkzeuge / Läufe
-| Prüfung | Ergebnis |
-|---|---|
-| `gitleaks detect` (Repo + gesamte Historie, v8.21.2) | **sauber** (ein Fund in der Historie war ein absichtlich JWT-förmiger Testwert, per `.gitleaksignore` auf genau diesen Fingerprint dokumentiert; aktueller Stand baut den Wert zur Laufzeit zusammen) |
-| `pip-audit` (Laufzeit-Abhängigkeiten: fastapi, starlette, uvicorn, httpx, pydantic, PyJWT, jsonschema, PyYAML, …) | **keine bekannten Schwachstellen** (Treffer betrafen nur `pip`/`setuptools` des Dev-Venv, nicht das Deployment) |
-| `npm audit --omit=dev` (apps/mobile) | 0 kritisch, 0 hoch, **12 mittel** – ausschließlich Expo-Build-Werkzeuge (`@expo/config-plugins`, `@expo/cli`, `expo-splash-screen`-Transitiv), laufen nur zur Build-Zeit, sind nicht im App-Bundle. Nachverfolgen: `npx expo install --fix` bei jedem SDK-Update |
-| RLS gegen echtes PostgreSQL 16 | 23 Tests grün (siehe unten) |
+| Schwere | Befund und Auswirkung | Änderung |
+| --- | --- | --- |
+| Hoch | Die API prüfte `Content-Length`. Bei einem Stream konnte sie mehr als das vorgesehene Volumen einlesen, bevor Authentifizierung oder JSON-Validierung griffen. | [ASGI-Middleware](../apps/api/learni_api/security.py) begrenzt die empfangenen Bytes auf 6 MiB. Validierungsfehler geben Feld und Grund aus und lassen Eingabewerte aus. |
+| Mittel | Ein Rewarded-Ad-Request schrieb den gesamten gelesenen Tagesdatensatz zurück. Parallele Updates an KI-Verbrauch oder Credits konnten dadurch verloren gehen. | PostgreSQL bucht Werbezähler und Herz in einer Transaktion. Der bedingte Zähler-Update begrenzt die Anzahl der Prämien und lässt andere Verbrauchsfelder unangetastet. [Store](../apps/api/learni_api/store_postgres.py) |
+| Mittel | Client-Telemetrie konnte Kauf- und Trial-Ereignisse in der Abrechnungsstatistik nachahmen. Ungültige ältere Werbeumsatzwerte konnten die KPI-Auswertung abbrechen. | Kaufereignisse stammen aus den Webhooks. Alte Clients erhalten weiterhin eine Bestätigung, ihre Finanzereignisse werden verworfen. Die KPI-Auswertung behandelt fehlerhafte Umsatzwerte. [API](../apps/api/learni_api/app.py) · [KPI-Auswertung](../apps/api/learni_api/kpi.py) |
+| Mittel | Empfangene Billing-Ereignisse wurden ohne Abgleich mit Lernis Produktkatalog verarbeitet. Wiederholungen konnten Seiteneffekte doppelt auslösen, verspätete Updates konnten einen neueren Stand überschreiben. | Firebase-Umgebungen prüfen Katalog und Betriebsmodus. PostgreSQL verarbeitet Ereignis-ID, Mitgliedschaft und Analytics in derselben Transaktion. Ältere Zeitstempel je Anbieter und Konto werden verworfen. Vorhandene Stripe-Kundenbezüge haben Vorrang vor widersprüchlichen Metadaten. [Billing](../apps/api/learni_api/billing.py) · [Migration 0007](../apps/api/learni_api/postgres/0007_billing_event_order.sql) |
+| Mittel | Freitext aus Profilinteressen ging in den privilegierten Modell-Prompt ein. Frühere Sprachtranskripte konnten nach Entzug der Einwilligung noch in spätere Dialoge einfließen. | Interessen werden als Nutzerdaten übergeben. Sprachbasierter Verlauf wird bei verweigerter Einwilligung ausgefiltert. Der lokale Verlauf hat eine Leerlaufzeit von 15 Minuten und ein Limit für die Anzahl der Gespräche. [Sprachpipeline](../apps/api/learni_api/voice/pipeline.py) |
+| Mittel | Transportfehler von STT, Aussprache und TTS konnten die API außerhalb des vorgesehenen Fallbacks abbrechen. Beim parallelen TTS wurden erfolgreich abgeschlossene Teilstücke verworfen, wenn ein anderes fehlschlug. | Erwartbare Providerfehler führen in den Fallback. Erfolgreiche Segmente fließen weiterhin in Antwort und Abrechnung ein. [Sprachpipeline](../apps/api/learni_api/voice/pipeline.py) |
+| Mittel | Der lokale Rate-Limiter hielt pro Schlüssel über die gesamte Prozesslebenszeit Speicher vor und aktualisierte die Zähler ohne Thread-Synchronisierung. | Der Zustand ist begrenzt und wird nach Inaktivität entfernt. Die Aktualisierung ist synchronisiert. Der Prototyp startet auf Loopback. PostgreSQL-Konten setzen Firebase-Authentifizierung voraus. [API-Sicherheit](../apps/api/learni_api/security.py) · [Konfiguration](../apps/api/learni_api/config.py) |
 
-## Findings
-| ID | Schwere | Fund | Status |
-|---|---|---|---|
-| S-01 | hoch | Ungültige Tokens erzeugten ohne Supabase-Konfiguration `503 auth not configured` (verriet Konfiguration, unterschiedliches Verhalten) | **behoben** → immer `401` |
-| S-02 | hoch | Release-Build ohne Backend-URL wäre still in den **Mock-Modus** gefallen (lokales Konto, „Pro“-Umschalter im Profil) | **behoben** (`resolveApiMode`: Mock nur in Debug-Builds oder per bewusstem `EXPO_PUBLIC_ALLOW_MOCK_IN_RELEASE`), Test `release safety` |
-| S-03 | mittel | Audio-Transkription/LLM-Pfad: Bei Provider-Ausfall hätte die Pipeline 500 liefern können | **behoben** (sauberer Fallback, Test `test_pipeline_survives_provider_failure_without_leaking`) |
-| S-04 | mittel | Rate-Limits nur prozesslokal | **behoben**: `RedisRateLimiter` (bei `REDIS_URL`), lokaler Fallback bei Redis-Fehlern. **[UNVERIFIZIERT gegen echten Redis]** |
-| S-05 | mittel | Sprechübungen erzeugten zusätzlichen LLM/TTS-Aufwand (Kostenmissbrauch) | **behoben** (nur STT + Aussprache) |
-| S-06 | mittel | XP-Farming über `/v1/lessons/complete` (Client-Wert) | **behoben** (Server vergibt festen Bonus; Test `test_xp_cannot_be_farmed…`) |
-| S-07 | niedrig | Mock-Antworten/Stimmen könnten als Lerninhalt gespeichert werden | **behoben**: Mock-Turns landen nur im flüchtigen Puffer bzw. als `source: llm`/`pack_status: draft`-Übung ohne FSRS-Eintrag (`item_id = llm.turn`) |
-| S-08 | mittel | Login-Härtung (Bot-Schutz, CAPTCHA, Login-Rate-Limits, E-Mail-Verifikationszwang) | **bewusst nicht aktiv** (Vorgabe: freies Testen). Feature-Flags in `remote_config.json`/Env (`FLAG_*`), Standard `false`. `require_email_verification` ist im Backend umgesetzt und getestet; `bot_protection`/`captcha`/`login_rate_limits` sind vorbereitete Schalter ohne Prüflogik (Captcha und Auth-Rate-Limits werden in Supabase-Auth konfiguriert). **Vor Launch aktivieren** |
-| S-09 | niedrig | Webhook-Authentifizierung per Shared-Secret-Header (RevenueCat bietet kein HMAC) | akzeptiert: konstante Zeit-Vergleich (`hmac.compare_digest`), Rate-Limit, ohne Secret deaktiviert |
-| S-10 | niedrig | `gitleaks`-Ignore im Repo | akzeptiert, begründet (siehe oben) |
-| S-11 | mittel | JWT-Prüfung nur HS256 (Supabase-Projekte mit asymmetrischen Signing Keys benötigen JWKS) | offen bis Projekt-Konfiguration feststeht; in `SETUP_ANLEITUNG` dokumentiert **[UNVERIFIZIERT]** |
+## Überprüfung
 
-## Kontrollen im Detail
-**Secrets**
-- Kein Key im Client-Bundle: `apps/mobile/src/config/env.ts` liest ausschließlich `EXPO_PUBLIC_*`; Tests `no secrets in client env` und `test_repo_has_no_service_role_or_secret_in_mobile_sources` sichern das ab. Service-Role-, LLM-, STT-, TTS-, RevenueCat-Secrets nur serverseitig.
-- `.env`/`*.pem`/`*.p8` in `.gitignore`, Vorlagen `.env.example` mit Platzhaltern.
-- Keine Keys in Logs/Fehlern: Adapter geben nur HTTP-Statuscodes zurück; Test `test_provider_errors_and_logs_never_contain_keys`; `/health` und `/v1/config` enthalten keine Secrets (`test_health_and_config_expose_no_secrets`, Kostenlimits sind nicht öffentlich).
-- Der Client ruft KI-Provider nie direkt auf (keine Provider-URLs im Client-Code).
+- 197 API-Tests mit einer isolierten PostgreSQL-Instanz, Firebase-Auth- und Firestore-Emulator und Mock-Mailversand. Die Suite deckt auch die historischen Supabase-RLS-Migrationen ab. Gleichzeitige Rewarded-Ad- und Webhook-Aufrufe, private Studionotizen und die Firestore-Bestätigung des Abostatus sind Teil der Integrationsprüfung.
+- 48 Client-Tests sowie TypeScript-Prüfung, Design-Tokens und Expo-Exporte für Web, iOS und Android. Der Browser-Test durchläuft Registrierung, Onboarding, Kursauswahl, einen Tutor-Zug, Profiländerung und Kontolöschung gegen eine lokale API mit Mock-Anbietern.
+- `learniAgent1` antwortete über die FastAPI-Route `/v1/voice/turn` live mit Entra ID und HTTP 200. Der Test schickte ausschließlich eine kurze spanische Begrüßung. Sprachausgabe wurde simuliert.
+- Ruff, OpenAPI-/Schema-Artefakte und 8 Content-Packs mit 72 Items geprüft.
+- `pip-audit` und der npm-Audit für das Vertrags-Paket meldeten keine bekannten Schwachstellen. Der npm-Audit der App meldete sechs mittlere Befunde und jeweils null hohe und kritische Befunde. Die verbliebenen Befunde liegen in den Abhängigkeitspfaden von Expo und react-native-svg. Die Registry schlägt dafür inkompatible Versionswechsel vor. [npm-Audit-Dokumentation](https://docs.npmjs.com/cli/v11/commands/npm-audit)
+- Im aktuellen Quellcode wurden bei der Prüfung auf typische Schlüsselformate keine eingebetteten Produktionsschlüssel bestätigt. Die vorhandene Gitleaks-CI prüft zusätzlich die Git-Historie, sobald sie im CI läuft. Der lokale Durchlauf hat die Historie und die ignorierten `.env`-Dateien nicht erneut gescannt.
 
-**Supabase / Datenbank**
-- RLS **aktiviert und erzwungen (`force`)** auf allen 11 Tabellen; Test prüft `pg_class` und die SQL-Dateien.
-- Clients dürfen nur eigene Zeilen **lesen**; Schreibrechte auf Lernstand, Mitgliedschaft, Budget, FSRS-Zustand gibt es nicht (nur Backend/`service_role`) → niemand kann sich selbst Pro/XP/Herzen geben (getestet).
-- `issued_exercises` (enthält Lösungen) und `analytics_events`: keinerlei Client-Zugriff.
-- `service_role` nur im Backend (`PostgrestStore`), Tabellennamen kommen aus einer festen Liste, Löschen ohne Filter wird verweigert.
-- Konto-Löschung: `ON DELETE CASCADE` aller Tabellen + Löschen des Auth-Users (`delete_auth_user`), getestet inkl. Cascade im echten Postgres.
+## Nachprüfung am 18. Dezember 2026
 
-**Backend**
-- Eingabevalidierung mit Pydantic (`extra=forbid`, Längen/Wertebereiche, Regex für Sprache/Szenario), Test gegen SQL-/Pfad-förmige Eingaben.
-- JWT: Signatur, `exp`, `aud=authenticated`, `sub` als UUID; `alg=none`, falsches Secret, abgelaufen, falsche Audience → 401 (Test).
-- Autorisierung pro Ressource: alle Zugriffe über `user_id` aus dem Token; ausgegebene Übungen sind an `(user_id, exercise_id)` gebunden, einmalig einlösbar (IDOR-/Replay-Test).
-- Auth auf allen `/v1`-Routen außer `config`, `languages`, `webhooks/revenuecat`, `audio` (Test iteriert über alle Routen).
-- CORS: Standard leer (keine Origin erlaubt); Security-Header (`nosniff`, `X-Frame-Options`, `CSP default-src 'none'`, HSTS, `no-store`), Body-Limit 6 MB, `/docs` nur im Dev.
-- Rate-Limits je Nutzer für Voice, Übungen und Standard; Kostenschutz durch Cent-Budget, Kill-Switch, Token-Caps, Audio-Länge ≤ 30 s.
-- SSRF-Schutz für ausgehende URLs (`assert_public_https_url`: nur https, keine privaten/Loopback/Link-Local-Ziele) – genutzt für n8n.
-- Audio-Pfad: `resolve()` verhindert Path-Traversal (Test).
+| Bereich | Lokal umgesetzt und geprüft |
+| --- | --- |
+| Firebase und E-Mail-MFA | Passwort, Google und Apple brauchen einen Learni-Sitzungsnachweis. Der E-Mail-Hash bleibt nach erfolgreicher Prüfung an die UID gebunden. Die Migration übernimmt die letzte vorhandene verifizierte Sitzung. Für Konten ohne erhaltenen Nachweis beginnt die Bindung mit der ersten erfolgreichen Codeprüfung. |
+| Billing | Stripe und RevenueCat führen einzelne Abos. Beim Ablauf eines Abos bleibt der Zugang aus anderen aktiven Abos bestehen. Bei zeitgleichen widersprüchlichen Ereignissen hat der restriktivere Status Vorrang. Eine Stripe-Katalogänderung kann die Berechtigung eines bereits bekannten Abos widerrufen. Billing-Mails gehen über eine transaktionale Outbox. |
+| Belohnte Werbung | Der Produktionspfad bucht nur einen von Google signierten AdMob-Callback für freigegebene Einheiten. Das Ticket bezieht sich auf Konto und Sprache. Transaktions-ID und Ticket sind jeweils nur einmal verwendbar. Die App wartet auf den API-Status. |
+| Sprachbudget | PostgreSQL reserviert das geschätzte Kontingent für laufende Anfragen atomar. Abgebrochene Aufrufe belassen die Reservierung oder verbuchen den Schätzwert. Die globale Summe enthält auch bereits abgerechnete Kosten gelöschter Konten. Das schützt das interne Budget anhand der konfigurierten Schätzwerte. Die tatsächliche Providerrechnung hängt von deren Tarifen ab. |
+| Audio und Lernnachweise | Die API misst die dekodierte Audiodauer vor dem Provider-Aufruf und lehnt Aufnahmen oberhalb des Limits ab. Das Modell bewertet weiterhin im Gespräch. Der gespeicherte Lernnachweis nutzt davon unabhängige Kriterien aus den Unterrichtsdaten, zunächst für die erste Einheit jeder Sprache. Beteiligung und Hinweise bleiben auch für weitere Einheiten verfügbar. |
+| Infrastruktur | Redis aktualisiert Rate-Limit und Ablaufzeit atomar. Caddy hat HTTP-Anfragen oberhalb des Limits abgewiesen. Die n8n-Workflow-Logik akzeptierte gültige signierte Testdaten und wies manipulierte sowie abgelaufene Testdaten ab. |
 
-**KI-spezifisch**
-- LLM darf ausschließlich Schema-JSON liefern; alles andere wird verworfen, ein Retry, dann fester Fallback-Satz.
-- Nutzertext ist immer Daten (`<user_utterance>`-Umhüllung, Tags werden entschärft); Injection-, Topic-, Moderations-Filter vor dem LLM; Output-Leak-Erkennung (Schlüsselmuster, System-Prompt-Marker).
-- Vokabular-Whitelist je Level, Topic-Guard im Prompt und in der Eingabe, Token-Caps je Turn.
-- System-Prompt und Keys werden nie ausgegeben (Leak-Tests).
-- Grenzen: Regex-Filter sind keine vollständige Absicherung; Bake-off/Red-Teaming mit echtem Modell steht aus.
+Der isolierte Browserlauf nutzte eine loopback-gebundene Caddy-Instanz, Firebase Auth und Firestore als Emulatoren, PostgreSQL, Redis und synthetische Konten. Er deckte Registrierung, E-Mail-Bestätigung, Learni-Code, Onboarding, Sprechstudio und Kontolöschung ab. Die Sprachprovider und die E-Mail-Zustellung wurden simuliert. Komprimiertes Audio wurde separat mit echtem FFmpeg geprüft. Die [Abnahme im Zielsystem](LIVE_TEST_ABNAHME.md) bleibt separat nachvollziehbar.
 
-**Mobil**
-- Token/Session in Keychain/Keystore (`expo-secure-store`, gechunkt), nie in AsyncStorage; Web-Vorschau nutzt `localStorage` nur für die Entwicklung.
-- TLS (nur https-URLs außerhalb von Dev), keine sensiblen Daten in Logs, `ErrorBoundary` ohne Details, Debug-Funktionen (Pro-Umschalter, Test-Anzeigen-IDs) nur in Debug-Builds.
-- Aufgenommene Audiodatei wird nach dem Lesen sofort gelöscht (`file.delete()`).
+Ergebnis des Durchlaufs. 208 API-Tests und 48 Client-Tests bestanden. Ruff, TypeScript, OpenAPI-Generierung, Inhaltsprüfung mit 72 Items und Expo-Exporte für Web, iOS und Android waren erfolgreich. Der Python-Abhängigkeitscheck meldete keine bekannten Schwachstellen.
 
-**Datenschutz**
-- Audio wird nicht gespeichert: Test `test_audio_is_never_persisted` (weder Store noch Cache-Ordner enthalten das Nutzeraudio); nur eigenes TTS-Audio wird gecacht.
-- Einwilligung für Sprachverarbeitung vor Audio-Upload (403 sonst), Analytics nur mit Einwilligung (außer Kauf/Trial-Events), Minderjährige: nie personalisierte Werbung (Backend + Client getestet).
-- Export (`/v1/export`) und vollständige Löschung (inkl. Lernermodell, KI-Profil) implementiert und getestet; KI-Profil einzeln einsehbar/löschbar.
-- Rechtliche Punkte: `docs/LEGAL_TODO.md`.
+## Offene Punkte für den Live-Test
 
-## Empfehlungen vor dem Launch
-1. Login-Härtung aktivieren (S-08) und Supabase-Auth-Rate-Limits/E-Mail-Bestätigung konfigurieren.
-2. JWT-Verifikation an das tatsächliche Supabase-Signing-Setup anpassen (S-11).
-3. Red-Team-Test der Prompt-Injection-Abwehr mit dem echten Modell (Bake-off-Tooling nutzen).
-4. Externen Pen-Test für Backend + Supabase-Policies beauftragen; Dependabot/Renovate und `gitleaks` in CI (ist in `.github/workflows/ci.yml` vorbereitet).
+- Im Zielprojekt native Google- und Apple-Anmeldungen mit verifizierter Adresse prüfen. Kontoverknüpfung, Firebase-seitige Änderungen der Identitätsdaten und die beaufsichtigte Wiederherstellung einer geänderten MFA-Adresse abnehmen. Für bereits bestehende Konten ohne migrierbaren Nachweis muss die erstmalige Bindung im Zielprojekt geklärt sein. [Firebase-Kontoverknüpfung](https://firebase.google.com/docs/auth/web/account-linking)
+- Stripe- und RevenueCat-Sandbox mit realen Testtransaktionen, Verlängerungen, Erstattungen und Transfers desselben Abos abnehmen. Ein zwischen Konten transferiertes RevenueCat-Abo benötigt eine explizite, geprüfte Zuordnung. Die neue Eindeutigkeitsregel verhindert eine zweite Zuordnung derselben Kauf-ID. [Stripe-Ereignisreihenfolge](https://docs.stripe.com/webhooks#event-ordering)
+- Einen nativen AdMob-Test mit der echten Callback-Signatur, der erlaubten Ad Unit und einem Testgerät ausführen. In der isolierten Abnahme wurde lokal signiert, ohne Google-Werbung aufzurufen. [AdMob-SSV](https://developers.google.com/admob/android/ssv)
+- Die geplanten Provider-Tarife für die Reservierungswerte bestätigen. FFmpeg und die Speichergrenzen im tatsächlichen Container verifizieren. Für formelle Leistungsnachweise braucht es zusätzlich validierte Kriterien und eigene Prüfbedingungen.
+- Produktionsnahe HTTPS-, Proxy-, Firebase-, Brevo-, n8n-, Redis- und App-Store-Konfiguration im Testsystem abnehmen. Für den Mail-Workflow wurde die Logik lokal ausgeführt. Der Betrieb mit den echten n8n-Credentials und Brevo wurde dabei nicht geprüft. [Server-Leitfaden](FIREBASE_SERVER_DEPLOY.md) · [Mail-Workflow](../apps/api/n8n/README.md)

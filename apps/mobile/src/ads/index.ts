@@ -29,10 +29,12 @@ export function createAds(): Ads {
         await gma.default().initialize();
       } catch { inited = false; }
     },
-    showRewarded() {
+    showRewarded(ticket) {
+      const configuredUnit = Platform.OS === "android" ? env.admobRewardedAndroid : env.admobRewardedIos;
+      if (ticket && !configuredUnit) return Promise.resolve(false);
       return new Promise<boolean>((resolve) => {
-        const unit = __DEV__ || !env.admobRewardedIos ? gma.TestIds.REWARDED : env.admobRewardedIos; // Testanzeigen im Dev, echte IDs per Env
-        const ad = gma.RewardedAd.createForAdRequest(unit);
+        const unit = !ticket && (__DEV__ || !configuredUnit) ? gma.TestIds.REWARDED : configuredUnit;
+        const ad = gma.RewardedAd.createForAdRequest(unit, ticket ? { serverSideVerificationOptions: { customData: ticket } } : undefined);
         let earned = false;
         const unsubs = [
           ad.addAdEventListener(gma.RewardedAdEventType.LOADED, () => ad.show().catch(() => resolve(false))),

@@ -2,7 +2,7 @@
 export interface SecureBackend { getItemAsync(k: string): Promise<string | null>; setItemAsync(k: string, v: string): Promise<void>; deleteItemAsync(k: string): Promise<void> }
 const CHUNK = 1800; // SecureStore-Limit ~2048 Bytes je Wert
 
-/** Supabase-Session ist groesser als das SecureStore-Limit -> in Stuecke teilen. Token nie in AsyncStorage/Logs. */
+/** Firebase-Session ist groesser als das SecureStore-Limit -> in Stuecke teilen. Token nie in AsyncStorage/Logs. */
 export function createChunkedStorage(b: SecureBackend) {
   const safe = (k: string) => k.replace(/[^A-Za-z0-9._-]/g, "_");
   return {

@@ -6,7 +6,8 @@
         "httpMethod": "POST",
         "path": "learni-account-mail",
         "authentication": "headerAuth",
-        "responseMode": "onReceived",
+        "responseMode": "lastNode",
+        "responseData": "noData",
         "options": {}
       },
       "id": "c43b24f9-3bea-46ba-a9c1-b4f14e890101",
@@ -21,7 +22,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const eventData = $input.first().json.body ?? $input.first().json;\nconst data = eventData.data ?? {};\nconst event = eventData.event;\nconst email = data.email;\nconst senderEmail = data.sender_email;\nconst allowed = ['subscription.confirmed', 'subscription.canceled', 'auth.welcome', 'auth.email_verification', 'auth.password_reset', 'auth.otp'];\nif (!allowed.includes(event) || typeof email !== 'string' || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || typeof senderEmail !== 'string' || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(senderEmail)) return [];\nconst escapeHtml = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]);\nconst name = escapeHtml(data.display_name || '');\nconst expires = escapeHtml(data.expires_at || '');\nconst greeting = name ? `Hallo ${name},` : 'Hallo,';\nlet subject, heading, message, link = '';\nif (event === 'subscription.confirmed') {\n  subject = 'Learni Pro ist aktiv'; heading = 'Dein Learni Pro-Zugang ist aktiv'; message = 'Dein Pro-Zugang wurde bestätigt.';\n} else if (event === 'subscription.canceled') {\n  subject = 'Bestätigung deiner Learni-Kündigung'; heading = 'Deine Kündigung ist bestätigt';\n  message = expires ? `Dein Pro-Zugang bleibt bis ${expires} aktiv.` : 'Dein Pro-Zugang wurde beendet.';\n} else if (event === 'auth.email_verification' || event === 'auth.password_reset') {\n  if (typeof data.link !== 'string' || !/^https:\\/\\//i.test(data.link)) return [];\n  link = data.link;\n  subject = event === 'auth.email_verification' ? 'Bestätige deine Learni-E-Mail-Adresse' : 'Learni Passwort zurücksetzen';\n  heading = event === 'auth.email_verification' ? 'E-Mail-Adresse bestätigen' : 'Passwort zurücksetzen';\n  message = event === 'auth.email_verification' ? 'Bestätige deine E-Mail-Adresse, um dein Konto zu aktivieren.' : 'Nutze den Link, um ein neues Passwort festzulegen.';\n} else if (event === 'auth.otp') {\n  if (!/^\\d{6}$/.test(String(data.code || ''))) return [];\n  const code = escapeHtml(data.code);\n  subject = 'Dein Learni Anmeldecode'; heading = 'Bestätige deine Anmeldung'; message = `Dein einmaliger Code lautet: ${code}. Er ist fünf Minuten gültig.`;\n} else {\n  subject = 'Willkommen bei Learni'; heading = 'Willkommen bei Learni'; message = 'Dein Konto wurde eingerichtet. Viel Freude beim Lernen!';\n}\nconst escapedLink = escapeHtml(link);\nconst linkHtml = link ? `<p><a href=\"${escapedLink}\">Weiter</a></p>` : '';\nconst linkText = link ? `\\n\\n${link}` : '';\nreturn [{ json: { email, sender_email: senderEmail, subject, textContent: `${greeting}\\n\\n${message}${linkText}\\n\\nDein Learni-Team`, htmlContent: `<p>${greeting}</p><h1>${heading}</h1><p>${message}</p>${linkHtml}<p>Dein Learni-Team</p>` } }];"
+        "jsCode": "const { createHash, createHmac, timingSafeEqual } = require('crypto');\nconst request = $input.first().json;\nconst authorization = request.headers?.authorization ?? '';\nconst timestamp = request.headers?.['x-learni-timestamp'] ?? '';\nconst signature = request.headers?.['x-learni-signature'] ?? '';\nconst signed = request.body?.signed_body;\nif (!authorization.startsWith('Bearer ') || !/^\\d{10}$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(signature) ||\n    typeof signed !== 'string' || signed.length > 8192 || Math.abs(Date.now() / 1000 - Number(timestamp)) > 120) {\n  throw new Error('Invalid Learni webhook');\n}\nconst expected = createHmac('sha256', authorization.slice(7)).update(timestamp + '.' + signed).digest();\nif (!timingSafeEqual(expected, Buffer.from(signature, 'hex'))) throw new Error('Invalid Learni signature');\n\nconst { event, data } = JSON.parse(signed);\nconst email = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\nif (!data || !email.test(data.email ?? '') || !email.test(data.sender_email ?? '')) throw new Error('Invalid Learni sender or recipient');\nlet subject, message;\nswitch (event) {\n  case 'subscription.confirmed':\n    subject = 'Learni Pro ist aktiv';\n    message = 'Dein Pro-Zugang wurde bestätigt.';\n    break;\n  case 'subscription.canceled':\n    subject = 'Bestätigung deiner Learni-Kündigung';\n    message = 'Deine Kündigung wurde bestätigt. Den aktuellen Zugang siehst du in Learni.';\n    break;\n  case 'auth.otp':\n    if (!/^\\d{6}$/.test(String(data.code ?? ''))) throw new Error('Invalid Learni code');\n    subject = 'Dein Learni Anmeldecode';\n    message = 'Dein einmaliger Code lautet: ' + data.code + '. Er ist fünf Minuten gültig.';\n    break;\n  default:\n    throw new Error('Unknown Learni event');\n}\nconst idempotencyKey = createHash('sha256').update(data.message_id ?? signature).digest('hex');\nreturn [{ json: {\n  idempotencyKey, email: data.email, sender_email: data.sender_email, subject,\n  textContent: 'Hallo,\\n\\n' + message + '\\n\\nDein Learni-Team',\n  htmlContent: '<p>Hallo,</p><p>' + message + '</p><p>Dein Learni-Team</p>',\n} }];"
       },
       "id": "c43b24f9-3bea-46ba-a9c1-b4f14e890102",
       "name": "Validate event and render email",
@@ -40,9 +41,15 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sender: { name: 'Learni', email: $json.sender_email }, to: [{ email: $json.email }], subject: $json.subject, textContent: $json.textContent, htmlContent: $json.htmlContent }) }}",
+        "jsonBody": "={{ JSON.stringify({ sender: { name: 'Learni', email: $json.sender_email }, to: [{ email: $json.email }], subject: $json.subject, textContent: $json.textContent, htmlContent: $json.htmlContent, headers: { idempotencyKey: $json.idempotencyKey } }) }}",
         "options": {
-          "timeout": 10000
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
         }
       },
       "id": "c43b24f9-3bea-46ba-a9c1-b4f14e890103",
@@ -51,6 +58,19 @@
       "typeVersion": 4.2,
       "position": [
         540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst accepted = (response.statusCode >= 200 && response.statusCode < 300) || response.body?.code === 'duplicate_parameter';\nif (!accepted) throw new Error('Learni email delivery failed');\nreturn [{ json: { accepted: true } }];"
+      },
+      "id": "c43b24f9-3bea-46ba-a9c1-b4f14e890104",
+      "name": "Confirm mail delivery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
         0
       ]
     }
@@ -77,10 +97,24 @@
           }
         ]
       ]
+    },
+    "Send transactional email with Brevo": {
+      "main": [
+        [
+          {
+            "node": "Confirm mail delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
     "executionOrder": "v1"
   },
   "versionId": "c43b24f9-3bea-46ba-a9c1-b4f14e890199",

@@ -24,7 +24,7 @@ Format: `[ANNAHME]` = eigene Entscheidung ohne Vorgabe, `[UNVERIFIZIERT]` = nich
 - **[ANNAHME] Persistenz:** Backend spricht über ein `Store`-Interface. Implementierungen: `MemoryStore` (Tests/Dev ohne Supabase) und `PostgrestStore` (Supabase, Service-Role serverseitig). SQL-Migrationen liegen in `apps/api/supabase/migrations`, RLS-Tests laufen gegen ein echtes lokales Postgres.
 - **[ANNAHME] Streaming:** Der Voice-Pfad ist als REST (`/v1/voice/turn`) plus SSE-fähiger Pipeline umgesetzt; ein Audio-WebSocket ist als Erweiterung vorbereitet. Audio wird nur im Speicher verarbeitet.
 - **[ANNAHME] Open-Source-TTS:** Adapter für Piper (CLI) als lokaler Dev-Fallback, Auswahlbegründung in `docs/TTS_OPEN_SOURCE.md` (Sprachabdeckung `[UNVERIFIZIERT]`, muss vor Launch gegen aktuelle Modellliste geprüft werden).
-- **[ANNAHME] Modellnamen:** Gemma 4 / Qwen 3.5 stammen aus dem Prompt. Konkrete Gateway-Modell-IDs sind Konfiguration (`LLM_MODEL_*`), nicht im Code fest verdrahtet `[UNVERIFIZIERT]`.
+- **Tutor-Modell:** Der konfigurierte Microsoft Foundry Prompt Agent bestimmt das Modell und dessen Deployment.
 
 ## Weitere Entscheidungen (Umsetzung)
 - **[ANNAHME] Figma-Umfang:** 35 Screens auf Seite „Screens“, 5 Komponenten-Sets, Prototyp per Smart-Animate-Navigation (Loading → Login → Sprache → Onboarding → Plan → Hauptscreen ↔ Aufnahme → Profil → Konto löschen; Paywalls, Lektionsende → Streak → Level-Up). Animationen selbst (Konfetti, Herzbruch …) sind als Tabelle „Prototype & Sound“ spezifiziert und im Code umgesetzt, nicht als Figma-Bewegung.

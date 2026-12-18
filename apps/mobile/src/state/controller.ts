@@ -1,8 +1,9 @@
 import { createHttpApi } from "../api/http";
 import { ApiError, type AnswerInput, type Exercise, type LearniApi, type OnboardingInput, type Profile, type Tier } from "../api/types";
 import { createAds, type Ads } from "../ads";
-import { completeEmailAuthLink as authCompleteEmailAuthLink, getToken, hasSession, resetPassword as authResetPassword, signIn as authSignIn, signInWithPassword as authSignInWithPassword, signUp as authSignUp, signOut as authSignOut, updatePassword as authUpdatePassword, verifyPasswordEmailCode as authVerifyPasswordEmailCode, wipeLocalSession, type Provider } from "../auth/session";
-import { env } from "../config/env";
+import { appleRevocation } from "../auth/apple";
+import { firebaseAuth, getToken, hasSession, resetPassword as authResetPassword, sessionProofHeaders, signIn as authSignIn, signInWithPassword as authSignInWithPassword, signUp as authSignUp, signOut as authSignOut, verifyPasswordEmailCode as authVerifyPasswordEmailCode, type Provider } from "../auth/session";
+import { env, hasFirebase } from "../config/env";
 import { enableDevBypass } from "../auth/devBypass"; // DEV-BYPASS
 import { bus } from "../events/bus";
 import type { PaywallTrigger } from "../events/types";
@@ -12,7 +13,7 @@ import { shouldShowPaywall } from "../paywall/triggers";
 import { createPurchases, type Purchases } from "../purchases";
 import { isSpeaking, onSpeakingEnd, setSpeaking } from "./speaking";
 import { appStore, initialData } from "./store";
-import { asyncKV, clearPrefs, loadPrefs, savePrefs, type Prefs } from "./prefs";
+import { asyncKV, clearPrefs, loadPrefs, loadTheme, savePrefs, saveTheme, selectPrefsAccount, type Prefs } from "./prefs";
 
 let purchases: Purchases | null = null;
 let ads: Ads | null = null;
@@ -62,82 +63,71 @@ export async function boot(): Promise<void> {
   const prefs = await loadPrefs();
   paywallHistory = prefs.paywallHistory;
   // Release-Sicherheit: http-Modus ohne URL faellt NIE still auf den lokalen Mock zurueck (.invalid loest nie auf -> Offline-Hinweis)
-  const client: LearniApi = env.apiMode === "http" ? createHttpApi(env.apiUrl || "https://api.learni.invalid", getToken) : createLocalApi({ kv: asyncKV });
+  const client: LearniApi = env.apiMode === "http" ? createHttpApi(env.apiUrl || "https://api.learni.invalid", getToken, fetch, 20000, sessionProofHeaders) : createLocalApi({ kv: asyncKV });
   appStore.set({ api: client, language: prefs.language, onboarded: prefs.onboarded, consentDone: prefs.consentDone, aiNoticeAck: prefs.aiNoticeAck, testMode: client.mode === "mock" });
   purchases = createPurchases(client, refreshState);
   try {
     const [languages, config] = await Promise.all([client.languages(), client.config()]);
     appStore.set({ languages, config });
   } catch (e) { appStore.set({ offline: e instanceof ApiError && e.status === 0 }); }
-  if (await hasSession()) { try { await afterSignIn(); } catch { /* offline: spaeter erneut */ } }
+  try { if (await hasSession()) await afterSignIn(); } catch { /* offline or session expired */ }
   appStore.set({ booted: true });
 }
 
 async function afterSignIn(): Promise<void> {
   const user = await guard(api().sync({ native_language: detectLocale(), ui_language: detectLocale(), region: detectRegion() }));
-  await purchases?.init(user.profile.user_id);
-  appStore.set({ user, signedIn: true, testMode: api().mode === "mock" || appStore.get().testMode });
+  if (hasFirebase()) selectPrefsAccount(user.profile.user_id);
+  const prefs = await loadPrefs();
+  paywallHistory = prefs.paywallHistory;
+  if (!appStore.get().config?.feature_flags.manual_pro_pilot) await purchases?.init(user.profile.user_id);
+  appStore.set({ language: prefs.language, onboarded: prefs.onboarded, consentDone: prefs.consentDone, aiNoticeAck: prefs.aiNoticeAck, user, signedIn: true, testMode: api().mode === "mock" || appStore.get().testMode });
   track("app_open");
   const lang = appStore.get().language;
   if (lang) await refreshState();
 }
 
-export async function signIn(provider: Provider, email?: string): Promise<"ok" | "emailSent" | "failed"> {
-  const r = await authSignIn(provider, email);
-  if (!r.ok) return "failed";
-  if (r.message === "emailSent") return "emailSent";
+export async function signIn(provider: Provider): Promise<"ok" | "failed" | `otpRequired:${string}`> {
+  const result = await authSignIn(provider);
+  if (!result.ok) return "failed";
+  if (result.challengeId) return `otpRequired:${result.challengeId}`;
   await afterSignIn();
   return "ok";
 }
 
-export async function signInWithPassword(email: string, password: string): Promise<"ok" | `otpRequired:${string}` | "invalidCredentials" | "failed"> {
-  const r = await authSignInWithPassword(email, password);
-  if (!r.ok) return r.message === "invalidCredentials" ? "invalidCredentials" : "failed";
-  if (r.message === "otpRequired") return `otpRequired:${r.challengeId ?? ""}`;
+export async function signInWithPassword(email: string, password: string): Promise<"ok" | `otpRequired:${string}` | "invalidCredentials" | "emailNotVerified" | "failed"> {
+  const result = await authSignInWithPassword(email, password, appStore.get().config?.feature_flags.domain_account_mail);
+  if (!result.ok) {
+    if (result.message === "invalidCredentials" || result.message === "emailNotVerified") return result.message;
+    return "failed";
+  }
+  if (result.challengeId) return `otpRequired:${result.challengeId}`;
   await afterSignIn();
   return "ok";
 }
 
-export async function verifyPasswordEmailCode(email: string, password: string, challengeId: string, code: string): Promise<boolean> {
-  const verified = await authVerifyPasswordEmailCode(email, password, challengeId, code);
+export async function verifyPasswordEmailCode(challengeId: string, code: string): Promise<boolean> {
+  const verified = await authVerifyPasswordEmailCode(challengeId, code);
   if (verified) await afterSignIn();
   return verified;
 }
 
-export async function signUp(email: string, password: string): Promise<"ok" | "emailTaken" | "emailSent" | "passwordSignInRequired" | "failed"> {
-  const r = await authSignUp(email, password);
-  if (!r.ok) return r.message === "emailTaken" ? "emailTaken" : "failed";
-  if (r.emailConfirmationRequired) return "emailSent";
-  if (r.passwordSignInRequired) return "passwordSignInRequired";
+export async function signUp(email: string, password: string): Promise<"ok" | "emailTaken" | "emailSent" | "failed"> {
+  const result = await authSignUp(email, password, appStore.get().config?.feature_flags.domain_account_mail);
+  if (!result.ok) return result.message === "emailTaken" ? "emailTaken" : "failed";
+  if (result.emailConfirmationRequired) return "emailSent";
   await afterSignIn();
   return "ok";
 }
 
 export async function requestPasswordReset(email: string): Promise<boolean> {
-  return authResetPassword(email);
-}
-
-export async function completeEmailAuthLink(url: string): Promise<"recovery" | "confirmed" | null> {
-  const result = await authCompleteEmailAuthLink(url);
-  return result;
-}
-
-export async function completePasswordRecovery(password: string): Promise<boolean> {
-  const updated = await authUpdatePassword(password);
-  if (updated) {
-    // A recovery session may change the password, but it does not satisfy login MFA.
-    await authSignOut();
-    appStore.set({ signedIn: false, user: null });
-  }
-  return updated;
+  return authResetPassword(email, appStore.get().config?.feature_flags.domain_account_mail);
 }
 
 // DEV-BYPASS
 export async function devSignIn(): Promise<void> { await enableDevBypass(); await afterSignIn(); }
 
 export async function refreshState(): Promise<void> {
-  const lang = appStore.get().language;
-  if (!lang) return;
+  const lang = appStore.get().language ?? "es";
   const user = await guard(api().state(lang));
   appStore.set({ user, budgetLimited: !!user.budget?.limited });
 }
@@ -200,10 +190,31 @@ export async function finishLesson() {
 }
 
 export async function watchRewardedAd(): Promise<boolean> {
-  const earned = await getAds().showRewarded();
+  const { config, language } = appStore.get();
+  const client = api();
+  const ads = getAds();
+  if (!language || config?.feature_flags?.rewarded_ad_available === false) return false;
+  let ticket: string | undefined;
+  if (config?.feature_flags?.rewarded_ad_ssv) {
+    if (ads.mock || !client.rewardIntent) return false;
+    ticket = (await guard(client.rewardIntent(language))).ticket;
+  }
+  const earned = await ads.showRewarded(ticket);
   if (!earned) return false;
   track("ad_impression", { format: "rewarded" });
-  const events = await guard(api().rewardedAd(appStore.get().language!));
+  if (ticket && client.rewardStatus) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const { status } = await guard(client.rewardStatus(ticket));
+      if (status === "granted") {
+        await refreshState();
+        return true;
+      }
+      if (status === "rejected") return false;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    return false;
+  }
+  const events = await guard(client.rewardedAd(language));
   bus.emitAll(events);
   await refreshState();
   return true;
@@ -219,16 +230,21 @@ export async function devSetTier(tier: Tier) { await guard(api().devSetTier(tier
 export const dismissPaywall = () => appStore.set({ paywall: null });
 export const showPaywall = (trigger: NonNullable<ReturnType<typeof appStore.get>["paywall"]>) => appStore.set({ paywall: trigger });
 
-export async function signOut() { await authSignOut(); appStore.set({ signedIn: false, user: null }); }
-export async function deleteAccount() {
-  await guard(api().deleteAccount());
-  await wipeLocalSession();
-  await clearPrefs();
-  const keep = { booted: true, api: appStore.get().api, languages: appStore.get().languages, config: appStore.get().config };
-  appStore.reset();
-  appStore.set(keep);
+export async function signOut() {
+  await authSignOut();
+  await purchases?.logout();
+  selectPrefsAccount();
+  const { api, languages, config, booted, testMode } = appStore.get();
+  appStore.set({ ...initialData(), api, languages, config, booted, testMode });
   paywallHistory = {};
 }
-export async function loadThemePrefs(): Promise<Prefs["themeMode"]> { return (await loadPrefs()).themeMode; }
-export const saveThemeMode = (m: Prefs["themeMode"]) => savePrefs({ themeMode: m });
+export async function deleteAccount() {
+  const user = firebaseAuth()?.currentUser;
+  const apple = user ? await appleRevocation(user) : undefined;
+  await guard(api().deleteAccount(apple));
+  await clearPrefs();
+  await signOut();
+}
+export async function loadThemePrefs(): Promise<Prefs["themeMode"]> { return loadTheme(); }
+export const saveThemeMode = (m: Prefs["themeMode"]) => saveTheme(m);
 export { initialData };

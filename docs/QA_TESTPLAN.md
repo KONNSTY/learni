@@ -1,6 +1,6 @@
 # QA-Testplan
 
-Stand: ohne API-Keys, KI nur im **Mock-Modus**. Automatisierte Abdeckung: `apps/api/tests` (pytest, inkl. echtem PostgreSQL für RLS), `apps/mobile/tests` (vitest), `apps/mobile/e2e` (Playwright gegen Expo-Web-Export im Browser). Manuelle Matrix für das Gerät unten.
+Stand: ohne API-Keys, KI nur im **Mock-Modus**. Automatisierte Abdeckung: `apps/api/tests` (pytest, inkl. Firebase Auth Emulator und PostgreSQL), `apps/mobile/tests` (vitest), `apps/mobile/e2e` (Playwright gegen Expo-Web-Export im Browser). Manuelle Matrix für das Gerät unten.
 
 ## 1. Automatisierte Tests
 | Bereich | Datei(en) | Inhalt |
@@ -8,16 +8,16 @@ Stand: ohne API-Keys, KI nur im **Mock-Modus**. Automatisierte Abdeckung: `apps/
 | FSRS, Herzen, Streak, XP, Level, Trophäen | `apps/api/tests/test_engine.py` | reine Logik, Grenzfälle |
 | Orchestrator, Curriculum, Auswertung | `test_misc.py` | deterministisch, alle Übungstypen schema-valide, Herz-Regeln je Typ |
 | Budget, Kill-Switch, Geo-Tiering, Fair-Use | `test_misc.py` | Tages-Reset, Global-Kill-Switch, Pro-Fair-Use |
-| API, Auth (Supabase-JWT), IDOR, Webhooks | `test_api.py` | Registrieren → Onboarding → Lektion → Export → Löschen, Replay-Schutz, RevenueCat |
-| Voice-Pipeline | `test_voice.py`, `test_voice_units.py` | Mock-STT/LLM/TTS, Viseme 0–21, Halluzinationsfilter, Barge-in, **Audio nie persistiert** |
+| API, Firebase Auth und Webhooks | `test_api.py`, `test_email_mfa.py` | Bestätigung, E-Mail-Code, UID-Isolation, Persistenz, Kontolöschung, RevenueCat |
+| Voice-Pipeline | `test_voice.py`, `test_voice_units.py` | Mock-STT/LLM/TTS, Viseme 0–21, Halluzinationsfilter, Barge-in, Aufnahmen im Arbeitsspeicher und geschützter Tutor-Audio-Cache |
 | Provider-Adapter | `test_providers.py` | Requests gegen `httpx.MockTransport` (Groq, ElevenLabs, Azure, Piper, LiteLLM-Failover) |
 | Guardrails, Prompt-Injection | `test_guardrails.py`, `test_voice.py` | Schema, Leak-Erkennung, Injection-/Topic-/Moderations-Muster |
 | Sicherheit | `test_security.py` | keine Keys in Logs/Fehlern, generische 500, Auth auf allen Routen, Isolation, XP-Farming |
-| **RLS (echtes Postgres)** | `test_rls.py` | Nutzer A sieht/ändert nie Daten von B, Backend-only-Tabellen gesperrt, Cascade bei Konto-Löschung |
+| **Historisches Supabase-Schema für Bestandsübernahme** | `test_rls.py` | Nutzer A sieht/ändert nie Daten von B, Backend-only-Tabellen gesperrt, Cascade bei Konto-Löschung |
 | Verträge | `test_misc.py`, `apps/mobile/tests/events.test.ts` | OpenAPI ↔ Routen, Event-Schema ↔ Frontend-Events, Avatar-Manifest |
 | Mobile-Logik | `apps/mobile/tests/*.test.ts` | Herzen, VAD, Visemes, Event-Bus, Feedback-Map (Sound/Haptik/Motion), i18n-Parität, Kontrast, Token-Sync, HTTP-Client, Gate-Reihenfolge, Paywall-Cooldown, Werbe-Regeln, Secure-Storage-Chunking |
 | Mock-API (Expo Go ohne Backend) | `localApi.test.ts` | kompletter Durchlauf, alle Formate, Herzen/Pro/Streak/Consent, Contract-Validierung per Ajv |
-| **E2E im Browser** (Mock-Modus **und** gegen das echte FastAPI-Backend) | `apps/mobile/e2e/flow.mjs`, `edge.mjs` | Login → Onboarding → 8 Übungen → Lektionsende → Celebration → Profil → Konto löschen; Herzen leer → Sheet → Rewarded Ad; Sprachwechsel; Pro; Englisch + Dark; Reduce Motion + 320 px |
+| **E2E im Browser** (Mock-Modus) | `apps/mobile/e2e/flow.mjs`, `edge.mjs` | Login → Onboarding → 8 Übungen → Lektionsende → Celebration → Profil → Konto löschen; Herzen leer → Sheet → Rewarded Ad; Sprachwechsel; Pro; Englisch + Dark; Reduce Motion + 320 px |
 
 Ausführen: siehe `README.md`.
 
@@ -28,14 +28,8 @@ EXPO_PUBLIC_API_MODE=mock EXPO_PUBLIC_ALLOW_MOCK_IN_RELEASE=true npx expo export
 (cd /tmp/learni-web && python3 -m http.server 8098 &)
 BASE_URL=http://localhost:8098 node e2e/flow.mjs && BASE_URL=http://localhost:8098 node e2e/edge.mjs
 ```
-**Integrationstest Client ↔ echtes Backend (Mock-Provider, Dev-Auth, MemoryStore):**
-```bash
-cd apps/api && APP_ENV=dev CORS_ORIGINS=http://localhost:8097 SUPABASE_URL= SUPABASE_SERVICE_ROLE_KEY= uvicorn learni_api.main:app --env-file .env --port 8000 &
-cd apps/mobile && EXPO_PUBLIC_API_URL=http://localhost:8000 EXPO_PUBLIC_API_MODE=http npx expo export --platform web --clear --output-dir /tmp/learni-web-http
-(cd /tmp/learni-web-http && python3 -m http.server 8097 &)
-BASE_URL=http://localhost:8097 node e2e/flow.mjs
-```
-(Ohne `--clear` kann der Metro-Cache alte `EXPO_PUBLIC_*`-Werte liefern.) Release-Builds ignorieren `mock`, außer `EXPO_PUBLIC_ALLOW_MOCK_IN_RELEASE=true` ist bewusst gesetzt.
+**Integrationstest mit Firebase Auth und PostgreSQL:** [Emulator und Testdatenbank](FIREBASE_SERVER_DEPLOY.md#lokaler-test-und-späterer-start).
+Die CI startet den Auth-Emulator und führt `test_email_mfa.py` mit PostgreSQL aus. Der Test ersetzt die externe E-Mail-Zustellung durch eine lokale Testfunktion.
 
 ## 2. Manuelle Testmatrix (iPhone, Expo Go bzw. Dev Client)
 Legende: ☐ offen · Ergebnisse als ✔/✘ mit Bug-ID in `docs/BUGS.md` eintragen.
@@ -44,7 +38,7 @@ Legende: ☐ offen · Ergebnisse als ✔/✘ mit Bug-ID in `docs/BUGS.md` eintra
 | Screen | Prüfen | ☐ |
 |---|---|---|
 | Loading | Splash ≤ 1 s, kein Flackern | ☐ |
-| Login | Apple/Google/E-Mail; Fehler bei Abbruch; Testmodus-Hinweis ohne Supabase | ☐ |
+| Login | Apple/Google/E-Mail; Fehler bei Abbruch; Testmodus-Hinweis ohne Firebase | ☐ |
 | KI-Hinweis | erscheint vor Sprachwahl, Text DE/EN | ☐ |
 | Sprachauswahl | Suche (Akzente egal), Zoom 1×/2×/3×, kein Flaggen-Symbol, Beta-Label bei Tier B | ☐ |
 | Altersgate / Consent | unter 16 → personalisierte Werbung nicht aktivierbar; ATT-Hinweis (iOS) | ☐ |

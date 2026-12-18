@@ -1,0 +1,45 @@
+# Learni Pro für eingeladene Testkonten
+
+Der Pilot nutzt Firebase Auth mit bestätigter E-Mail und Learni-Anmeldecode. Die Lern-API prüft eine befristete Pro-Freigabe in der privaten Firestore-Datenbank. Kontoverwaltung, Export und Löschung bleiben für angemeldete Konten erreichbar. Die Bezahl- und Werbe-Webhooks brauchen im Pilot leere Secrets. Bei aktiven Webhook-Secrets bricht der Pilot beim Start ab.
+
+## Abnahme-Checkliste
+
+| Bereich | Implementierung | Abnahme im Zielsystem |
+|---|---|---|
+| Login | Firebase-E-Mail und Anmeldecode, SMTP für Bestätigung und Reset | Zustellung, Link öffnen, erneute Anmeldung und Kontolöschung |
+| Abo | Je Firebase-UID ein befristeter Firestore-Eintrag | Zwei Konten verwenden. Zugriff vor Freigabe, nach Freigabe und nach Entzug prüfen |
+| Credits | SQL-Reservierung vor Providerkosten, Tageswechsel um 00:00 UTC | Limit erreichen, parallele Anfragen prüfen, Konten getrennt abrechnen |
+| Tutor | GPT-6 Luna über Azure Responses, Lernplan und kontogebundener RAG-Kontext aus Learni | Je eine gesprochene und getippte Antwort mit Bezug zur Lektion, Tempo und Anbieterkosten messen |
+| Deployment | Compose mit getrennter SQL-Owner- und App-Rolle, einzelne Loopback-Bindung | Migration, Rollback, HTTPS, Reverse-Proxy, API-Bereitschaft und Web-Build prüfen |
+
+## Budget und Preisvorschlag
+
+Für den Pilot werden **8 Credits pro UTC-Tag** vorgeschlagen. Ein Credit reserviert **2 EUR-Cent**. Beispielwerte sind `PILOT_CREDIT_RESERVE_CENTS=2`, `PILOT_DAILY_BUDGET_CENTS=16` und `PILOT_GLOBAL_BUDGET_CENTS=160` für bis zu zehn vollständig ausgeschöpfte Tagesbudgets. Ein Dialogturn, Gesprächsstart oder neu erzeugter Erklärungstext nutzt je einen Credit. Mehrkosten, die der Provider intern meldet, können den Tagesdeckel früher erreichen. Bereits begonnene Providerarbeit kann auch bei einem Fehler Kosten verursachen. Der globale Deckel gilt für die in Learni verbuchte API-Nutzung.
+
+Bei GPT-6 Luna EU Data Zone kosten Eingabe und Ausgabe im kurzen Kontext laut Azure-Tariftabelle 0,12 USD beziehungsweise 0,60 USD je Million Tokens. Bei angenommenen 12.000 Eingabe-Tokens, bis zu 2.268 Ausgabe-Tokens und zwei LLM-Versuchen ergeben sich rund 0,56 USD-Cent. 30 Sekunden Scribe zu 0,20 USD pro Stunde ergeben rund 0,17 USD-Cent. Bei 400 Zeichen Azure-Sprachsynthese und angenommenen 15 USD je Million Zeichen kommen bis zu 0,60 USD-Cent dazu. Für weitere Sprachkosten, Schwankungen und Rundung verbleiben im 2-Cent-Budget rund 0,67 Cent bei angenommener USD/EUR-Parität. Vor Freigabe müssen Messwerte aus dem verwendeten Azure- und Scribe-Tarif diese Reserve bestätigen.
+
+**Preisvorschlag für den späteren Verkauf: 11,99 € brutto monatlich.** Bei 19 % Beispiel-Umsatzsteuer bleiben 10,08 € Nettoerlös. Nach 4,96 € KI-Tagesdeckeln in einem 31-Tage-Monat, 0,60 € angenommenen Zahlungsgebühren und 1,00 € angesetzten Infrastrukturkosten bleiben rund 3,52 € Deckungsbeitrag pro Monat vor Support und Unternehmensteuern. Tatsächliche Steuerpflichten, Zahlungsgebühren und Kosten sind vor Marktstart für den Verkaufsmarkt zu bestätigen. Der Pilot erhebt keine Zahlung.
+
+[Azure-Preismodell für GPT-6](https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/) · [ElevenLabs-API-Tarife](https://elevenlabs.io/pricing/api)
+
+## Betrieb
+
+`MANUAL_PRO_PILOT=true` in der Server-Umgebung setzen. Das API-Environment braucht ein GPT-6-Luna-Deployment mit Ressourcen-Endpunkt und serverseitigem Schlüssel, echte STT/TTS-Zugangsdaten, Firebase-Admin-Zugang für das Zielprojekt und ein SMTP-Postfach der Domain `reglerproductions.com`. SMTP verwendet verifiziertes TLS auf 465 oder STARTTLS auf 587. Für die gemeinsame Server-Infrastruktur einen freien Loopback-Port wählen. Die Firebase-HTTP-API und der Web-Build müssen dieselbe Firebase-Projekt-ID verwenden. Die öffentliche Web-Domain für Firebase konfigurieren.
+
+Freigeben oder entziehen aus dem API-Container mit dessen Firebase Admin- und Mail-Umgebung:
+
+```bash
+docker compose exec api python -m learni_api.pilot_subscription grant <firebase-uid> --confirm-project <projekt-id> --days 14
+docker compose exec api python -m learni_api.pilot_subscription revoke <firebase-uid> --confirm-project <projekt-id>
+```
+
+Das Werkzeug speichert die Freigabe und verschickt die zugehörige Mitteilung. Exit-Code 2 bedeutet, dass Firestore gespeichert hat und SMTP fehlgeschlagen ist. Bei Zahlungen werden erst nach separater Billing-Abnahme Zahlungsmitteilungen verarbeitet.
+
+Den Web-Build mit öffentlichen Firebase-Webparametern und `EXPO_PUBLIC_API_MODE=http` sowie der öffentlichen HTTPS-API-URL erstellen:
+
+```bash
+npm ci --prefix apps/mobile
+npm --prefix apps/mobile exec -- expo export --platform web
+```
+
+`apps/mobile/dist` hinter dem TLS-Proxy ausliefern. Bei getrennter API-Domain die Web-Origin exakt in `CORS_ORIGINS` eintragen. Die Expo-Clientvariablen sind öffentlich. Firebase-Admin-, SMTP- und Azure-Anmeldedaten gehören in die geschützte API-Umgebung.

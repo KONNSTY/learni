@@ -36,6 +36,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bereitschaft der API und der Datenbank */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description bereit */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description vorübergehend nicht verfügbar */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/config": {
         parameters: {
             query?: never;
@@ -141,6 +182,342 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["UserState"];
                     };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lokales Konto mit E-Mail+Passwort anlegen (nur Dev) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RegisterRequest"];
+                };
+            };
+            responses: {
+                /** @description ok */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description E-Mail bereits vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mit E-Mail+Passwort anmelden (nur Dev) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LoginRequest"];
+                };
+            };
+            responses: {
+                /** @description ok */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description Ungueltige Zugangsdaten */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sendet den Firebase-Bestätigungslink über den Domain-Mailserver */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Versand erfolgreich oder Adresse bereits bestätigt */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Domain-Mail im Zielsystem nicht konfiguriert */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Versandlimit erreicht */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Auth- oder Maildienst nicht verfügbar */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Nimmt eine Anfrage zum Zurücksetzen des Firebase-Passworts entgegen */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        email: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Anfrage angenommen */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Domain-Mail im Zielsystem nicht konfiguriert */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Versandlimit erreicht */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/email-mfa/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sendet einen Challenge-Code an die bestätigte Firebase-E-Mail-Adresse */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Code gesendet */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmailMFAChallenge"];
+                    };
+                };
+                /** @description Ungültiges Firebase-ID-Token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description E-Mail nicht bestätigt oder seit der MFA-Bindung geändert */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Zu viele Versuche */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Auth- oder Maildienst nicht verfügbar */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/email-mfa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Erstellt nach Codeprüfung den Sitzungsnachweis für X-Learni-Session */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EmailMFAVerifyRequest"];
+                };
+            };
+            responses: {
+                /** @description Sitzungsnachweis */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmailMFASession"];
+                    };
+                };
+                /** @description Ungültiger oder abgelaufener Code */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description E-Mail nicht bestätigt oder seit der MFA-Bindung geändert */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Zu viele Versuche */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Auth- oder Challenge-Speicher nicht verfügbar */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -448,6 +825,254 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/studio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quellengestützter Lehrplan und persönlicher Lernstand */
+        get: {
+            parameters: {
+                query: {
+                    language: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Lernpfad der gewählten Sprache */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudioState"];
+                    };
+                };
+                /** @description Unbekannte Sprache oder fehlender Lernpfad */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Eigene Studionotizen für eine Sprache abrufen */
+        get: {
+            parameters: {
+                query: {
+                    language: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Neueste Notizen zuerst */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudioNote"][];
+                    };
+                };
+                /** @description Unbekannte Sprache */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Eigene Studionotiz hinzufügen */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StudioNoteRequest"];
+                };
+            };
+            responses: {
+                /** @description Gespeicherte Notiz */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudioNote"];
+                    };
+                };
+                /** @description Unbekannte Sprache */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Notizlimit der Sprache erreicht */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Ungültige Eingabe */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Eigene Studionotiz löschen */
+        delete: {
+            parameters: {
+                query: {
+                    language: string;
+                };
+                header?: never;
+                path: {
+                    note_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Notiz gelöscht */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sprache oder Notiz nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gespräch mit Learni anhand der ausgewählten Lektion */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StudioTurnRequest"];
+                };
+            };
+            responses: {
+                /** @description Sprachantwort, Untertitel und Lernstand */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudioReply"];
+                    };
+                };
+                /** @description Es sind keine aktiven Credits verfügbar */
+                402: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Für Audio fehlt die Einwilligung */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Die Lektion gehört nicht zur gewählten Sprache */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Das Nutzungsbudget ist erreicht */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/voice/turn": {
         parameters: {
             query?: never;
@@ -497,7 +1122,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Freiwillige Rewarded Ad wurde angesehen -> 1 Herz */
+        /** Lokale Entwicklungsprämie */
         post: {
             parameters: {
                 query?: never;
@@ -518,6 +1143,153 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ads/rewarded/intent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ticket für serverseitig geprüfte Belohnung erstellen */
+        post: {
+            parameters: {
+                query: {
+                    language: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Verschlüsseltes Ticket für AdMob custom_data */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ticket: string;
+                        };
+                    };
+                };
+                /** @description Serverseitige Prüfung nicht konfiguriert */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ads/rewarded/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verbuchung für ein eigenes Werbeticket prüfen */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ticket: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Status der Belohnung */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {unknown} */
+                            status: "pending" | "granted" | "rejected";
+                        };
+                    };
+                };
+                /** @description Ticket gehört nicht zum Konto */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ads/rewarded/admob": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Signierter AdMob-Callback zur einmaligen Buchung */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Callback bestätigt */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Callback ungültig */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Verifikation vorübergehend nicht verfügbar */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -670,7 +1442,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Konto vollstaendig loeschen (inkl. Lernermodell und KI-Profil) */
+        /** Löscht App-Daten, private Audios und das Firebase-Konto */
         delete: {
             parameters: {
                 query?: never;
@@ -678,10 +1450,32 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        token: string;
+                        /** @enum {unknown} */
+                        token_type: "CODE" | "ACCESS_TOKEN";
+                    };
+                };
+            };
             responses: {
-                /** @description geloescht */
+                /** @description gelöscht */
                 204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description erneute Anmeldung oder Apple-Autorisierung erforderlich */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Löschung vorübergehend nicht verfügbar */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -779,6 +1573,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/webhooks/stripe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signierter Stripe-Webhooks für Abonnements */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description ok */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description ungültige Signatur */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description vorübergehend nicht verfügbar */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/private-audio/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personalisierte Tutor-Audiodatei der eigenen UID abrufen */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tutor-Audio */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "audio/mpeg": string;
+                        "audio/wav": string;
+                    };
+                };
+                /** @description Anmeldung erforderlich */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Datei nicht gefunden oder abgelaufen */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dev/membership": {
         parameters: {
             query?: never;
@@ -856,6 +1751,34 @@ export interface components {
             /** @description ISO-Land des Geraets (Geo-Tiering der Kostenlimits) */
             region?: string;
         };
+        RegisterRequest: {
+            /** Format: email */
+            email: string;
+            password: string;
+        };
+        LoginRequest: {
+            /** Format: email */
+            email: string;
+            password: string;
+        };
+        EmailMFAVerifyRequest: {
+            /** Format: uuid */
+            challenge_id: string;
+            code: string;
+        };
+        EmailMFAChallenge: {
+            /** @constant */
+            status: "otp_required";
+            /** Format: uuid */
+            challenge_id: string;
+        };
+        EmailMFASession: {
+            session_proof: string;
+        };
+        AuthTokenResponse: {
+            token: string;
+            user_id: string;
+        };
         ProfilePatch: {
             display_name?: string;
             native_language?: string;
@@ -865,6 +1788,11 @@ export interface components {
             age_bracket?: "under_16" | "16_17" | "18_plus";
             settings?: components["schemas"]["Settings"];
             consents?: components["schemas"]["Consents"];
+            interests?: components["schemas"]["LearnerInterests"];
+        };
+        LearnerInterests: {
+            hobbies?: string | null;
+            favorite_animal?: string | null;
         };
         Settings: {
             avatar_voice?: boolean;
@@ -889,6 +1817,7 @@ export interface components {
             };
             settings: components["schemas"]["Settings"];
             consents: components["schemas"]["Consents"];
+            interests?: components["schemas"]["LearnerInterests"];
         };
         Membership: {
             /** @enum {unknown} */
@@ -911,6 +1840,77 @@ export interface components {
             membership: components["schemas"]["Membership"];
             learning: components["schemas"]["LearningState"];
             budget?: components["schemas"]["BudgetState"];
+        };
+        StudioState: {
+            source: {
+                title: string;
+                publisher: string;
+                /** Format: uri */
+                url: string;
+                rights: string;
+                /** Format: uri */
+                rights_url: string;
+                sha256: string;
+            };
+            lessons: {
+                id: string;
+                title: string;
+                goal: string;
+                reference: string;
+                page: number;
+                /** Format: uri */
+                source_url: string;
+                spoken_turns: number;
+                completed: boolean;
+                objective_demonstrated: boolean;
+            }[];
+            /** @enum {unknown} */
+            level: "A1" | "A2" | "B1" | "B2";
+            xp: number;
+            hearts: number | null;
+            streak_days: number;
+            spoken_turns: number;
+            practice_focus: ("vocabulary" | "grammar" | "comprehension")[];
+            turns_per_lesson: number;
+            credits: {
+                remaining: number;
+                limit: number;
+            };
+        };
+        StudioNote: {
+            /** Format: uuid */
+            note_id: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        StudioNoteRequest: {
+            language: string;
+            body: string;
+        };
+        StudioTurnRequest: {
+            language: string;
+            lesson_id: string;
+            opening?: boolean;
+            audio_b64?: string;
+            audio_seconds?: number;
+            /** @enum {unknown} */
+            audio_mime?: "audio/wav" | "audio/mp4" | "audio/mpeg" | "audio/webm" | "audio/ogg";
+            text?: string;
+            slow?: boolean;
+        };
+        StudioReply: {
+            transcript: string;
+            caption: string | null;
+            translation: string | null;
+            hint: string | null;
+            test_mode: boolean;
+            audio: {
+                text: string;
+                audio_url: string | null;
+                mock: boolean;
+            }[];
+            state: components["schemas"]["StudioState"];
         };
         LearningState: {
             language?: string;

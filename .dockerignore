@@ -4,3 +4,16 @@
 !**/.env.example
 **/__pycache__
 apps/mobile
+**/.venv
+**/.pytest_cache
+**/.ruff_cache
+**/*.egg-info
+**/*service-account*.json
+**/*.pem
+**/*.p8
+**/*.key
+**/*.p12
+output
+var
+content/curriculum/**
+!content/curriculum/*.json

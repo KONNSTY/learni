@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -22,24 +23,26 @@ class AuthSyncRequest(Strict):
 EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 
-class RegisterRequest(Strict):
+class EmailActionRequest(Strict):
     email: Annotated[str, StringConstraints(max_length=254, pattern=EMAIL_RE)]
+
+
+class RegisterRequest(EmailActionRequest):
     password: Annotated[str, StringConstraints(min_length=8, max_length=128)]
 
 
-class LoginRequest(Strict):
-    email: Annotated[str, StringConstraints(max_length=254, pattern=EMAIL_RE)]
+class LoginRequest(EmailActionRequest):
     password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
 
 
-class EmailMFARequest(Strict):
-    email: Annotated[str, StringConstraints(max_length=254, pattern=EMAIL_RE)]
-    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
-
-
-class EmailMFAVerifyRequest(EmailMFARequest):
-    challenge_id: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")
+class EmailMFAVerifyRequest(Strict):
+    challenge_id: UUID
     code: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+
+
+class AppleRevocation(Strict):
+    token: Annotated[str, StringConstraints(min_length=1, max_length=8192)]
+    token_type: Literal["CODE", "ACCESS_TOKEN"]
 
 
 class SettingsPatch(Strict):
@@ -56,6 +59,16 @@ class ConsentsPatch(Strict):
     analytics: bool | None = None
 
 
+class InterestsPatch(Strict):
+    hobbies: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    favorite_animal: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] | None = None
+
+
+class StudioNoteRequest(Strict):
+    language: Lang
+    body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
+
+
 class ProfilePatch(Strict):
     display_name: Annotated[str, StringConstraints(max_length=60)] | None = None
     native_language: Lang | None = None
@@ -63,6 +76,7 @@ class ProfilePatch(Strict):
     age_bracket: Literal["under_16", "16_17", "18_plus"] | None = None
     settings: SettingsPatch | None = None
     consents: ConsentsPatch | None = None
+    interests: InterestsPatch | None = None
 
 
 class AdaptiveAnswer(Strict):
@@ -108,6 +122,13 @@ class VoiceTurnRequest(Strict):
     scenario_id: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,40}$")
 
 
+class StudioTurnRequest(VoiceTurnRequest):
+    lesson_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,48}$")]
+    opening: bool = False
+    exercise_id: Literal[None] = None
+    scenario_id: Literal[None] = None
+
+
 class AnalyticsEvent(Strict):
     name: Literal["app_open", "trial_start", "trial_converted", "purchase", "ad_impression", "lesson_complete", "voice_turn", "error", "paywall_shown"]
     language: Lang | None = None
@@ -116,6 +137,10 @@ class AnalyticsEvent(Strict):
 
 class DevMembership(Strict):
     tier: Literal["free", "pro"]
+
+
+class RewardStatusRequest(Strict):
+    ticket: str = Field(min_length=1, max_length=800)
 
 
 class ExplainRequest(Strict):

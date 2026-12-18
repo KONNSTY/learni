@@ -6,69 +6,102 @@ import hmac
 import ipaddress
 import socket
 import time
-from collections import defaultdict
+from collections import OrderedDict
+from threading import Lock
 from urllib.parse import urlparse
 
 from fastapi import HTTPException, Request
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 MAX_BODY_BYTES = 6 * 1024 * 1024  # Audio-Turn (~30 s WAV 16 kHz mono ~ 1 MB als Base64 ~1.4 MB)
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        length = request.headers.get("content-length")
-        if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
-            return JSONResponse({"detail": "payload too large"}, status_code=413)
-        resp = await call_next(request)
-        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-        resp.headers.setdefault("X-Frame-Options", "DENY")
-        resp.headers.setdefault("Referrer-Policy", "no-referrer")
-        resp.headers.setdefault("Cache-Control", "no-store")
-        resp.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
-        resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        return resp
+class SecurityHeadersMiddleware:
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("X-Frame-Options", "DENY")
+                headers.setdefault("Referrer-Policy", "no-referrer")
+                headers.setdefault("Cache-Control", "no-store")
+                headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+                headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            await send(message)
+
+        length = Headers(scope=scope).get("content-length", "").lstrip("0")
+        if length.isascii() and length.isdecimal() and (len(length) > len(str(MAX_BODY_BYTES)) or int(length) > MAX_BODY_BYTES):
+            await JSONResponse({"detail": "payload too large"}, status_code=413)(scope, receive, send_with_headers)
+            return
+
+        received = 0
+
+        async def limited_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > MAX_BODY_BYTES:
+                    raise HTTPException(413, "payload too large")
+            return message
+
+        await self.app(scope, limited_receive, send_with_headers)
 
 
 class RateLimiter:
     """Token-Bucket je (Schluessel, Bucket). `rate` Tokens pro Sekunde, `burst` Kapazitaet."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, max_keys: int = 50_000, idle_seconds: int = 600):
         self.clock = clock
-        self.state: dict[tuple[str, str], tuple[float, float]] = defaultdict(lambda: (0.0, 0.0))
-        self.initialized: set[tuple[str, str]] = set()
+        self.max_keys = max_keys
+        self.idle_seconds = idle_seconds
+        self._state: OrderedDict[tuple[str, str], tuple[float, float]] = OrderedDict()
+        self._lock = Lock()
 
     def allow(self, key: str, bucket: str, rate: float, burst: int) -> bool:
-        k = (key, bucket)
-        now = self.clock()
-        if k not in self.initialized:
-            self.initialized.add(k)
-            tokens, last = float(burst), now
-        else:
-            tokens, last = self.state[k]
-        tokens = min(burst, tokens + (now - last) * rate)
-        if tokens < 1:
-            self.state[k] = (tokens, now)
-            return False
-        self.state[k] = (tokens - 1, now)
-        return True
+        with self._lock:
+            now = self.clock()
+            cutoff = now - self.idle_seconds
+            while self._state and next(iter(self._state.values()))[1] <= cutoff:
+                self._state.popitem(last=False)
+            identity = (key, bucket)
+            previous = self._state.pop(identity, None)
+            if previous is None and len(self._state) >= self.max_keys:
+                return False
+            tokens, last = previous or (float(burst), now)
+            tokens = min(burst, tokens + (now - last) * rate)
+            allowed = tokens >= 1
+            self._state[identity] = (tokens - int(allowed), now)
+            return allowed
 
 
 class RedisRateLimiter:
-    """Verteiltes Limit (Fixed Window: `burst` Anfragen je `burst/rate` Sekunden) ueber INCR+EXPIRE.
-    Faellt bei Redis-Fehlern auf den lokalen Token-Bucket zurueck (kein Ausfall der API). [UNVERIFIZIERT gegen echten Redis-Server]"""
+    """Distributed fixed window with a local fallback if Redis is unavailable."""
+    _INCREMENT = """
+    local count = redis.call('INCR', KEYS[1])
+    if count == 1 or redis.call('TTL', KEYS[1]) < 0 then
+        redis.call('EXPIRE', KEYS[1], ARGV[1])
+    end
+    return count
+    """
 
     def __init__(self, client, prefix: str = "learni:rl", fallback: RateLimiter | None = None):
         self.client, self.prefix, self.fallback = client, prefix, fallback or RateLimiter()
 
     def allow(self, key: str, bucket: str, rate: float, burst: int) -> bool:
         window = max(1, int(burst / max(rate, 0.001)))
-        k = f"{self.prefix}:{bucket}:{key}"
+        k = f"{self.prefix}:{bucket}:{hashlib.sha256(key.encode()).hexdigest()}"
         try:
-            n = self.client.incr(k)
-            if n == 1:
-                self.client.expire(k, window)
+            n = self.client.eval(self._INCREMENT, 1, k, window)
             return int(n) <= burst
         except Exception:  # noqa: BLE001 - jeder Redis-Fehler -> lokaler Fallback
             return self.fallback.allow(key, bucket, rate, burst)

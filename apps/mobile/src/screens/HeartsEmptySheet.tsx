@@ -7,7 +7,7 @@ import { useI18n } from "../i18n";
 import { useTheme } from "../theme";
 
 /** Herzen-leer-Sheet: Sprechen bleibt kostenlos, Rewarded Ad ist freiwillig, Pro als dritte Option. */
-export function HeartsEmptySheet({ visible, onClose, onSpeak, onAd, onPro }: { visible: boolean; onClose: () => void; onSpeak: () => void; onAd: () => Promise<void>; onPro: () => void }) {
+export function HeartsEmptySheet({ visible, onClose, onSpeak, onAd, onPro }: { visible: boolean; onClose: () => void; onSpeak: () => void; onAd?: () => Promise<void>; onPro: () => void }) {
   const th = useTheme();
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -18,7 +18,7 @@ export function HeartsEmptySheet({ visible, onClose, onSpeak, onAd, onPro }: { v
       <Text color="textMuted" center>{t("hearts.empty.body")}</Text>
       <View style={{ alignSelf: "stretch", gap: th.space.sm }}>
         <Button testID="hearts-speak" label={t("hearts.empty.speak")} onPress={onSpeak} />
-        <Button testID="hearts-ad" variant="secondary" label={t("hearts.empty.ad")} loading={busy} onPress={async () => { setBusy(true); try { await onAd(); } finally { setBusy(false); } }} />
+        {onAd && <Button testID="hearts-ad" variant="secondary" label={t("hearts.empty.ad")} loading={busy} onPress={async () => { setBusy(true); try { await onAd(); } finally { setBusy(false); } }} />}
         <Button testID="hearts-pro" variant="ghost" label={t("hearts.empty.pro")} onPress={onPro} />
       </View>
     </Sheet>

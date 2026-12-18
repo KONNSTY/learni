@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from ..providers.base import TTSProvider, TTSResult
+from .private_audio import PrivateAudio
 
 EXT = {"audio/mpeg": "mp3", "audio/wav": "wav"}
 
@@ -22,8 +23,9 @@ def cdn_path(language: str, voice: str, key: str, ext: str) -> str:
 
 
 class TTSCache:
-    def __init__(self, root: Path, public_base: str, tts: TTSProvider, voices: dict[str, dict], cdn_base: str = ""):
+    def __init__(self, root: Path, public_base: str, tts: TTSProvider, voices: dict[str, dict], cdn_base: str = "", private: PrivateAudio | None = None):
         self.root, self.public_base, self.tts, self.voices, self.cdn_base = Path(root), public_base.rstrip("/"), tts, voices, cdn_base.rstrip("/")
+        self.private = private
         self.root.mkdir(parents=True, exist_ok=True)
 
     def voice_name(self, language: str) -> str:
@@ -42,8 +44,17 @@ class TTSCache:
                 return rel
         return None
 
-    async def get(self, text: str, language: str, speed: float = 1.0) -> tuple[str, TTSResult | None]:
+    async def get(self, text: str, language: str, speed: float = 1.0, *, user_id: str | None = None) -> tuple[str, TTSResult | None]:
         """Gibt (audio_url, frisches Ergebnis oder None bei Cache-Treffer) zurueck."""
+        if user_id is not None and self.private is not None:
+            key = cache_key(text, self.voice_name(language), language, speed)
+            name = self.private.find(user_id, key)
+            if name:
+                return f"{self.public_base}/v1/private-audio/{name}", None
+            result = await self.tts.synthesize(text, language=language, speed=speed)
+            name = f"{key}.{EXT.get(result.mime, 'bin')}"
+            self.private.save(user_id, name, result.audio)
+            return f"{self.public_base}/v1/private-audio/{name}", result
         hit = self.find(language, text, speed)
         if hit:
             return self.url_for(hit), None

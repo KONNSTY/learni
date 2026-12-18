@@ -1,0 +1,104 @@
+{
+  "language": "en",
+  "source": {
+    "publisher": "VOA Learning English",
+    "title": "Let's Learn English – Level 1",
+    "url": "https://learningenglish.voanews.com/p/5644.html",
+    "rights": "Original VOA Learning English text may be reused commercially with credit to learningenglish.voanews.com; third-party material is excluded",
+    "rights_url": "https://learningenglish.voanews.com/p/6861.html",
+    "sha256": "ad98f6c1d8360e49f006bab1a57d1f5fb04c729330700a93a1d67fd3ffd597d9"
+  },
+  "lessons": [
+    {
+      "id": "en-01",
+      "objective_evidence": ["(?:hello|hi) (?:learni )?(?:my name is|i am|i m) [^\\W\\d_]+(?: [^\\W\\d_]+){0,2}"],
+      "reference": "1 · Welcome!",
+      "page": 0,
+      "title": {
+        "de": "Sich begrüßen",
+        "en": "Say hello"
+      },
+      "goal": {
+        "de": "Begrüße Learni und sage deinen Namen.",
+        "en": "Greet Learni and say your name."
+      },
+      "passages": [
+        "Hello / Hi. I am … / I’m …",
+        "A first meeting uses a greeting before the speaker gives a name."
+      ],
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html"
+    },
+    {
+      "id": "en-02",
+      "reference": "2 · Hello, I'm Anna!",
+      "page": 0,
+      "title": {
+        "de": "Sich vorstellen",
+        "en": "Introduce yourself"
+      },
+      "goal": {
+        "de": "Stell dich vor und frag nach einem Namen.",
+        "en": "Introduce yourself and ask for a name."
+      },
+      "passages": [
+        "What is your name? My name is …",
+        "Practise names and spelling in a short first meeting."
+      ],
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-2-hello/3113733.html"
+    },
+    {
+      "id": "en-03",
+      "reference": "3 · I'm Here!",
+      "page": 0,
+      "title": {
+        "de": "Sagen, wo man wohnt",
+        "en": "Say where you live"
+      },
+      "goal": {
+        "de": "Gib im Rollenspiel einen Wohnort an und frag nach dem Wohnort.",
+        "en": "Give an imaginary place of residence and ask where someone lives."
+      },
+      "passages": [
+        "Where do you live? I live in …",
+        "Numbers can be used as part of a fictional address."
+      ],
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-3-i-am-here/3126527.html"
+    },
+    {
+      "id": "en-04",
+      "reference": "4 · What Is It?",
+      "page": 0,
+      "title": {
+        "de": "Gegenstände benennen",
+        "en": "Name objects"
+      },
+      "goal": {
+        "de": "Frag nach einem Gegenstand und benenne ihn.",
+        "en": "Ask about an object and name it."
+      },
+      "passages": [
+        "What is it? It is a … Is it a …?",
+        "Use everyday objects and alternate between identifying and asking."
+      ],
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-4/3168920.html"
+    },
+    {
+      "id": "en-05",
+      "reference": "5 · Where Are You?",
+      "page": 0,
+      "title": {
+        "de": "Nach einem Ort fragen",
+        "en": "Ask about location"
+      },
+      "goal": {
+        "de": "Sag, wo du im Haus bist, und frage nach einem Ort.",
+        "en": "Say where you are in a home and ask about a location."
+      },
+      "passages": [
+        "Where are you? I’m in the kitchen.",
+        "Use a room or workplace and the pattern I am in …"
+      ],
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-5-where-are-you/3168971.html"
+    }
+  ]
+}

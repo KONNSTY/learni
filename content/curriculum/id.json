@@ -1,0 +1,99 @@
+{
+  "language": "id",
+  "source": {
+    "publisher": "Defense Language Institute",
+    "title": "Indonesian Basic Course, Volume I (1971)",
+    "url": "https://files.eric.ed.gov/fulltext/ED057696.pdf",
+    "rights": "Learni uses adapted lesson facts and original practice cues; consult the DLI preface before reproducing source text",
+    "rights_url": "https://files.eric.ed.gov/fulltext/ED057696.pdf#page=3",
+    "sha256": "28042ca4cabdd5a050a81522577a6479d2f6254612794fc734ace2bd08b04e9b"
+  },
+  "lessons": [
+    {
+      "id": "id-01",
+      "objective_evidence": ["(?:halo|hai|selamat pagi|selamat siang|selamat sore) (?:learni )?apa (?:ini|itu)"],
+      "reference": "1 · Greetings",
+      "page": 7,
+      "title": {
+        "de": "Begrüßen und Dinge benennen",
+        "en": "Greet and name objects"
+      },
+      "goal": {
+        "de": "Begrüße Learni und frage, was ein Gegenstand ist.",
+        "en": "Greet Learni and ask what an object is."
+      },
+      "passages": [
+        "Selamat sore. Apa itu? Itu payung. Ini tas.",
+        "Use modern Indonesian spelling, time-of-day greetings and ini / itu."
+      ]
+    },
+    {
+      "id": "id-02",
+      "reference": "2 · Possessives",
+      "page": 21,
+      "title": {
+        "de": "Sagen, wem etwas gehört",
+        "en": "Say who owns something"
+      },
+      "goal": {
+        "de": "Frag nach einem Gegenstand und sage, wem er gehört.",
+        "en": "Ask about an object and say whose it is."
+      },
+      "passages": [
+        "Apakah ini buku Anda? Ini buku saya. Saya punya pensil.",
+        "Practise noun plus possessor and yes/no answers with a short follow-up."
+      ]
+    },
+    {
+      "id": "id-03",
+      "reference": "3 · Asking Names",
+      "page": 31,
+      "title": {
+        "de": "Nach dem Namen fragen",
+        "en": "Ask for a name"
+      },
+      "goal": {
+        "de": "Stelle dich vor und frag höflich nach einem Namen.",
+        "en": "Introduce yourself and ask someone’s name politely."
+      },
+      "passages": [
+        "Siapa nama Anda? Nama saya … Ini bukan buku saya.",
+        "Use siapa for a person and bukan for nominal negation."
+      ]
+    },
+    {
+      "id": "id-04",
+      "reference": "4 · Location and Direction",
+      "page": 41,
+      "title": {
+        "de": "Über Ort und Richtung sprechen",
+        "en": "Talk about location and direction"
+      },
+      "goal": {
+        "de": "Frag, wo jemand ist, wohin er geht oder woher er kommt.",
+        "en": "Ask where a person is, where they are going or where they came from."
+      },
+      "passages": [
+        "di mana, ke mana, dari mana, pergi, datang.",
+        "Apply di, ke and dari to everyday locations with current spelling."
+      ]
+    },
+    {
+      "id": "id-05",
+      "reference": "5 · Action in Progress",
+      "page": 53,
+      "title": {
+        "de": "Beschreiben, was gerade passiert",
+        "en": "Describe an action in progress"
+      },
+      "goal": {
+        "de": "Frag, was jemand gerade macht, und antworte mit sedang.",
+        "en": "Ask what someone is doing and answer using sedang."
+      },
+      "passages": [
+        "Sedang apa? Saya sedang belajar. Mereka sedang bermain.",
+        "Use sedang with ordinary actions, including study and play."
+      ]
+    }
+  ]
+}

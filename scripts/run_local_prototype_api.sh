@@ -49,6 +49,6 @@ exec env \
   CONTENT_DIR="$SOURCE_CACHE/content" \
   LOCAL_AUTH_DB="$ROOT/var/learni_local_users.json" \
   CORS_ORIGINS="$CORS_ORIGINS" \
-  SUPABASE_URL= SUPABASE_SERVICE_ROLE_KEY= \
+  APP_ENV=dev FIREBASE_PROJECT_ID= FIREBASE_AUTH_EMULATOR_HOST= DATABASE_URL= \
   "$VENV/bin/uvicorn" learni_api.main:app \
-    --env-file "$ENV_FILE" --host 0.0.0.0 --port "${PORT:-8000}"
+    --env-file "$ENV_FILE" --host "${LEARNI_API_HOST:-127.0.0.1}" --port "${PORT:-8000}"

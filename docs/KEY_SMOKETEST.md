@@ -12,8 +12,8 @@ python scripts/smoketest_providers.py --language hr      # andere Lernsprache
 
 | Check | Prüft | Erwartung |
 |---|---|---|
-| `supabase` | Service-Key + Tabelle `languages` (Migrationen/Seed eingespielt) | `OK`, ≥ 1 Zeile |
-| `llm/default`, `llm/eval`, `llm/premium` | Gateway, Modell-IDs, JSON-Schema-Konformität der Antwort | `OK`, Modellname, Kosten in Cent |
+| `postgres` | Verbindungsaufbau und Tabellenzugriff über die Learni-API-Rolle | `OK`, Schema erreichbar |
+| `llm/foundry` | Aufruf des konfigurierten Foundry-Agenten und JSON-Schema-Konformität der Antwort | `OK`, Modellname, geschätzte Kosten in Cent |
 | `stt/groq`, `stt/elevenlabs` | Transkription mit Sprach-Hint (1,5 s Sinuston → leerer/kurzer Text ist korrekt) | `OK`, Latenz, Kosten |
 | `tts/<provider>` | Synthese eines Beispielsatzes der Lernsprache | `OK`, Bytes > 500, Viseme-Anzahl |
 | `pronunciation` | Azure Pronunciation Assessment inkl. Locale-Abdeckung laut `content/voices.json` | `OK`, Score |

@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // learni_entitlements/{sha256(firebaseUid)} has booleans pro_access and
+    // paid_subscription, an optional expiry timestamp, and a billing revision.
+    // The FastAPI service account owns all Firestore reads and writes through IAM.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

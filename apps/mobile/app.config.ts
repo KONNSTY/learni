@@ -33,6 +33,9 @@ const config: ExpoConfig = {
     "expo-secure-store",
     "expo-localization",
     "expo-apple-authentication",
+    ...(process.env.GOOGLE_IOS_URL_SCHEME
+      ? [["@react-native-google-signin/google-signin", { iosUrlScheme: process.env.GOOGLE_IOS_URL_SCHEME }] as [string, { iosUrlScheme: string }]]
+      : []),
     ["expo-audio", { microphonePermission: "Learni nutzt das Mikrofon, damit du mit deinem Sprachtutor sprechen kannst. Audio wird nicht gespeichert." }],
     ["expo-tracking-transparency", { userTrackingPermission: "Damit wir dir passendere Werbung zeigen können. Du kannst ablehnen, die App funktioniert genauso." }],
     ["react-native-google-mobile-ads", { iosAppId: process.env.ADMOB_IOS_APP_ID ?? ADMOB_IOS_TEST, androidAppId: process.env.ADMOB_ANDROID_APP_ID ?? ADMOB_ANDROID_TEST, userTrackingUsageDescription: "Damit wir dir passendere Werbung zeigen können. Du kannst ablehnen, die App funktioniert genauso." }],

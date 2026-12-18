@@ -38,7 +38,7 @@
 | Anforderung | Status | Nachweis |
 |---|---|---|
 | Provider-Abstraktion LLM/STT/TTS/Aussprache per Config, Mock ohne Keys | erfüllt | `providers/*`, `factory.py`, `test_providers.py` |
-| LLM-Gateway (LiteLLM/OpenRouter) mit Failover, Modelle nur Konfiguration | erfüllt (Adapter) / wartet auf Keys | `providers/llm_gateway.py` (Failover-Test) |
+| Microsoft Foundry Prompt Agent mit GPT-5 mini | Adapter vorhanden, Live-Abnahme je Umgebung | `providers/foundry.py`, `scripts/smoketest_providers.py --only llm` |
 | STT Groq Whisper v3 Turbo + Scribe (Upgrade), VAD, Sprach-Hint, Wort-Timestamps, Halluzinationsfilter | erfüllt (Adapter) / wartet auf Keys | `providers/stt.py`, `voice/pipeline.py::hallucination_filter`, Client-VAD `logic/vad.ts` |
 | TTS Azure (Visemes), ElevenLabs Premium, Open-Source-Adapter (Piper) | teilweise | Adapter vorhanden. **Azure-REST liefert keine Viseme-Zeitstempel → Heuristik**; echte `VisemeReceived` per Speech-SDK offen. Lücken hr/id bei Piper dokumentiert (`docs/TTS_OPEN_SOURCE.md`) |
 | Aussprachebewertung (Azure), Locale-Abdeckung prüfen | wartet auf Keys | `providers/pronunciation.py`, `scripts/smoketest_providers.py` |
@@ -57,7 +57,7 @@
 | 3 | Exercise-Schema + Renderer-Registry | erfüllt | `exercise.schema.json`, `exercises/registry.ts` (`Record<ExerciseType,…>`) |
 | 4 | Avatar-Interface (.riv + manifest.json, Visemes 0–21, Emotionen, Blick, Outfit) | teilweise | Schema, Manifest, Platzhalter-Avatar, Rive-Anbindung, Viseme-Mapping (`avatar/*`); **kein echtes `.riv`**, Rive-Pfad ungetestet auf Gerät |
 | 5 | Theme und Design-Tokens in Theme-Dateien | erfüllt | `packages/tokens/tokens.json` → `theme/`, Test Token-Sync |
-| 6 | Provider-Abstraktion, LLM über Gateway mit Failover | erfüllt | s. Spec 5 |
+| 6 | Provider-Abstraktion, LLM über Microsoft Foundry | Adapter vorhanden | s. Setup-Anleitung |
 | 7 | Content-Trennung, Feature-Flags, Remote Config | erfüllt | `content/`, `remote_config.json`, `FLAG_*` |
 | 8 | Stack: React Native + Expo (TS, Reanimated, Rive), FastAPI, Supabase, Redis | erfüllt | `apps/*`; Redis-Rate-Limiter (`RedisRateLimiter`, **[UNVERIFIZIERT] gegen echten Redis**); Budgets/Zähler in Postgres |
 
@@ -97,7 +97,7 @@
 
 ## Wartet auf Keys oder Entscheidung
 1. **Spec-Dokument** bereitstellen → Abgleich dieser Tabelle (insb. Abschnitt 2, 3.4, 4.1, 4.2, 7).
-2. **API-Keys/Konten:** Supabase, LLM-Gateway + Modell-Host, Groq, Azure, (ElevenLabs), RevenueCat + App-Store-Produkte, AdMob + UMP-Nachricht, Apple Developer, Google OAuth – Anleitung `docs/SETUP_ANLEITUNG.md`, danach `scripts/smoketest_providers.py`.
+2. **API-Keys/Konten:** Supabase, Microsoft Foundry, Groq, Azure Speech, (ElevenLabs), RevenueCat + App-Store-Produkte, AdMob + UMP-Nachricht, Apple Developer, Google OAuth – Anleitung `docs/SETUP_ANLEITUNG.md`, danach `scripts/smoketest_providers.py`.
 3. **Native-Speaker-Review und Content-Erstellung** (alle Packs stehen auf `draft`; B1/B2 fehlen) und **Bake-off** je Sprache mit echten Modellen.
 4. **Avatar-Paket** (`.riv` + `manifest.json`) liefern; Rive-Pfad danach auf dem Gerät prüfen (`docs/AVATAR_PACKAGE.md`).
 5. **Gerätetest auf dem iPhone** (Mikrofon, Haptik, Stummschalter, Anrufe/Unterbrechungen, SFX-Latenz, Animationen) laut `docs/QA_TESTPLAN.md`.

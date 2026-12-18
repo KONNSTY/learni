@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 psycopg = pytest.importorskip("psycopg")
-PG_BIN = next((p for p in Path("/usr/lib/postgresql").glob("*/bin")), None)
+initdb = shutil.which("initdb")
+PG_BIN = Path(initdb).parent if initdb else next(Path("/usr/lib/postgresql").glob("*/bin"), None)
 pytestmark = pytest.mark.skipif(PG_BIN is None, reason="PostgreSQL nicht installiert")
 MIG = Path(__file__).resolve().parents[1] / "supabase"
 

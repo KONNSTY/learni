@@ -1,6 +1,7 @@
 """Domaenenlogik: Nutzerstand, Orchestrierung, Antworten, Herzen, Streaks, Loeschung, Export."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -37,6 +38,8 @@ def effective_tier(m: dict[str, Any], now: datetime) -> str:
     if m.get("tier") != "pro":
         return "free"
     exp = m.get("expires_at")
+    if m.get("source") == "stripe" and not exp:
+        return "free"
     if exp:
         exp_dt = datetime.fromisoformat(exp) if isinstance(exp, str) else exp
         if exp_dt.tzinfo is None:
@@ -47,21 +50,25 @@ def effective_tier(m: dict[str, Any], now: datetime) -> str:
 
 
 class Service:
-    def __init__(self, store: Store, cfg: RemoteConfig, lib: ContentLibrary, orch: Orchestrator | None = None):
+    def __init__(self, store: Store, cfg: RemoteConfig, lib: ContentLibrary, orch: Orchestrator | None = None,
+                 *, confirms_pro: Callable[[str, int | None], bool] | None = None,
+                 manual_pro_expiry: Callable[[str], datetime | None] | None = None):
         self.store, self.cfg, self.lib = store, cfg, lib
         self.orch = orch or Orchestrator(lib)
         self.budget = BudgetService(store, cfg)
+        self.confirms_pro = confirms_pro
+        self.manual_pro_expiry = manual_pro_expiry
 
     # -- Nutzer ------------------------------------------------------------------
     def ensure_user(self, user_id: str, *, native_language: str | None = None, ui_language: str | None = None, display_name: str | None = None) -> dict[str, Any]:
         prof = self.store.get("profiles", user_id=user_id)
         if not prof:
-            prof = self.store.upsert("profiles", {
+            prof = self.store.create_if_missing("profiles", {
                 "user_id": user_id, "display_name": display_name, "native_language": native_language or "de",
                 "ui_language": ui_language or "de", "age_bracket": None, "avatar": {"id": "placeholder", "outfit": {}},
                 "settings": dict(DEFAULT_SETTINGS), "consents": dict(DEFAULT_CONSENTS), "created_at": _now().isoformat()})
         if not self.store.get("memberships", user_id=user_id):
-            self.store.upsert("memberships", {"user_id": user_id, "tier": "free", "status": "active", "trial": False,
+            self.store.create_if_missing("memberships", {"user_id": user_id, "tier": "free", "status": "active", "trial": False,
                                               "expires_at": None, "source": "none", "regional_tier": "tier1"})
         return prof
 
@@ -75,21 +82,28 @@ class Service:
         return g.get("default", "tier1") if c else "tier1"
 
     def set_region(self, user_id: str, country: str | None) -> None:
-        m = self.membership(user_id)
-        if country and m.get("source") in (None, "none", "dev-sandbox", "mock") and m.get("regional_tier_locked") is not True:
-            m.update(user_id=user_id, regional_tier=self.regional_tier(country))
-            self.store.upsert("memberships", m)
+        if country:
+            self.store.update_signup_region(user_id, self.regional_tier(country))
 
     def membership(self, user_id: str) -> dict[str, Any]:
         m = self.store.get("memberships", user_id=user_id) or {"tier": "free", "status": "active", "regional_tier": "tier1"}
+        if self.manual_pro_expiry is not None:
+            expiry = self.manual_pro_expiry(user_id)
+            return {**m, "tier": "pro" if expiry else "free", "status": "active" if expiry else "inactive",
+                    "expires_at": expiry.isoformat() if expiry else None, "trial": False,
+                    "source": "manual-pilot", "regional_tier": "tier1"}
         return m
 
     def tier(self, user_id: str, now: datetime | None = None) -> str:
-        return effective_tier(self.membership(user_id), now or _now())
+        membership = self.membership(user_id)
+        tier = effective_tier(membership, now or _now())
+        if tier == "pro" and self.confirms_pro is not None and not self.confirms_pro(user_id, membership.get("entitlement_revision")):
+            return "free"
+        return tier
 
     def profile_public(self, prof: dict[str, Any]) -> dict[str, Any]:
-        keys = ("user_id", "display_name", "native_language", "ui_language", "age_bracket", "avatar", "settings", "consents")
-        return {k: prof.get(k) for k in keys}
+        keys = ("user_id", "display_name", "native_language", "ui_language", "age_bracket", "avatar", "settings", "consents", "interests")
+        return {**{k: prof.get(k) for k in keys}, "interests": prof.get("interests") or {}}
 
     def patch_profile(self, user_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         prof = self.ensure_user(user_id)
@@ -99,6 +113,8 @@ class Service:
         for k, defaults in (("settings", DEFAULT_SETTINGS), ("consents", DEFAULT_CONSENTS)):
             if k in patch:
                 prof[k] = {**defaults, **prof.get(k, {}), **patch[k]}
+        if "interests" in patch:
+            prof["interests"] = {**(prof.get("interests") or {}), **patch["interests"]}
         if prof.get("age_bracket") == "under_16":
             prof["consents"] = {**prof["consents"], "personalized_ads": False}
         return self.profile_public(self.store.upsert("profiles", prof))
@@ -306,21 +322,22 @@ class Service:
         self.store.upsert("learner_state", row)
         return events
 
-    def rewarded_ad(self, user_id: str, language: str, now: datetime | None = None) -> list[dict[str, Any]]:
+    def rewarded_ad(self, user_id: str, language: str, now: datetime | None = None, *, receipt: tuple[str, str] | None = None) -> list[dict[str, Any]]:
         now = now or _now()
-        tier = self.tier(user_id, now)
-        if tier == "pro":
+        if self.tier(user_id, now) == "pro":
             raise DomainError(409, "not applicable for pro")
-        day = now.date().isoformat()
-        usage = self.store.get("usage_daily", user_id=user_id, day=day) or {"user_id": user_id, "day": day, "ai_seconds": 0, "cost_cents": 0.0}
-        if int(usage.get("rewarded_ads", 0)) >= 3:
+        max_hearts = self.cfg.tier("free")["max_hearts"]
+        regen_minutes = int(self.cfg.get("free", "heart_regen_minutes", default=240))
+        self.store.create_if_missing("learner_state", self.learner(user_id, language, now))
+
+        def add_heart(learner: dict[str, Any]) -> dict[str, Any]:
+            hearts = H.regenerate(H.load(learner, max_hearts), regen_minutes, now)
+            return H.add(hearts, 1).to_row()
+
+        saved = self.store.redeem_rewarded_ad(user_id, language, now.date().isoformat(), 3, add_heart, receipt=receipt)
+        if saved is None:
             raise DomainError(429, "daily rewarded ad limit reached")
-        row = self.learner(user_id, language, now)
-        h = H.add(self._hearts(user_id, row, now), 1)
-        row.update(h.to_row())
-        usage["rewarded_ads"] = int(usage.get("rewarded_ads", 0)) + 1
-        self.store.upsert("usage_daily", usage)
-        self.store.upsert("learner_state", row)
+        h = H.load(saved, max_hearts)
         return [ev("reward.granted", {"kind": "heart", "amount": 1, "reason": "rewarded_ad"}, now), ev("hearts.changed", {"hearts": h.count, "max_hearts": h.max, "unlimited": h.unlimited}, now)]
 
     def budget_events(self, user_id: str, now: datetime | None = None) -> list[dict[str, Any]]:
@@ -354,8 +371,3 @@ class Service:
 
     def export(self, user_id: str) -> dict[str, Any]:
         return {t: self.store.select(t, user_id=user_id) for t in USER_TABLES if t != "issued_exercises"}
-
-    def delete_account(self, user_id: str) -> dict[str, int]:
-        counts = {t: self.store.delete(t, user_id=user_id) for t in USER_TABLES}
-        self.store.delete_auth_user(user_id)
-        return counts

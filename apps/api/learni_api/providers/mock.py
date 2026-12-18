@@ -82,7 +82,15 @@ class MockLLM:
         idx = min(sum(1 for m in messages if m["role"] == "user") - 1, len(script) - 1)
         turn = {k: v for k, v in script[max(idx, 0)].items() if v is not None or k == "expected_answer"}
         ui_language = active_ui.group(1) if active_ui else "en"
-        if turn["exercise_type"] == "multiple_choice":
+        if "# Live-Sprachlektion" in system:
+            translations = {
+                "de": ["Hallo! Wie heißt du?", "Schön, dich kennenzulernen. Was möchtest du trinken?",
+                       "Sehr gut! Wiederhole: Ich möchte einen Kaffee.", "Sehr gut! Bis bald."],
+                "en": ["Hello! What is your name?", "Nice to meet you. What would you like to drink?",
+                       "Great! Repeat: I would like a coffee.", "Excellent! See you later."],
+            }
+            turn.update(exercise_type="none", options=[], expected_answer=None, translation=translations[ui_language][max(idx, 0)])
+        elif turn["exercise_type"] == "multiple_choice":
             turn["options"] = ["Kaffee", "Auto", "Haus"] if ui_language == "de" else ["Coffee", "Car", "House"]
             turn["expected_answer"] = turn["options"][0]
             turn["hint"] = "Denk an ein Getränk." if ui_language == "de" else "Think of a drink."

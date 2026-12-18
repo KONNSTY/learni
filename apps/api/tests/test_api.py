@@ -34,37 +34,14 @@ def test_auth_required_and_invalid(client):
     assert client.get("/v1/profile", headers={"Authorization": "Bearer dev:not-a-uuid"}).status_code == 401
 
 
-def test_dev_token_rejected_in_prod(settings, store):
-    from fastapi.testclient import TestClient
+def test_prod_refuses_unconfigured_auth_and_database(settings, store):
+    import pytest
 
     from learni_api.app import create_app
+
     settings.app_env = "prod"
-    c = TestClient(create_app(settings, store))
-    uid, h = new_user()
-    assert c.get("/v1/profile", headers=h).status_code == 401
-    assert c.post("/v1/dev/membership", json={"tier": "pro"}, headers=h).status_code == 401
-    assert c.get("/docs").status_code == 404
-
-
-def test_jwt_validation(settings, store):
-    import time
-    import uuid
-
-    import jwt
-    from fastapi.testclient import TestClient
-
-    from learni_api.app import create_app
-    settings.supabase_jwt_secret = "s" * 40
-    c = TestClient(create_app(settings, store))
-    uid = str(uuid.uuid4())
-    good = jwt.encode({"sub": uid, "aud": "authenticated", "exp": int(time.time()) + 60}, settings.supabase_jwt_secret, algorithm="HS256")
-    assert c.get("/v1/profile", headers={"Authorization": f"Bearer {good}"}).status_code == 200
-    expired = jwt.encode({"sub": uid, "aud": "authenticated", "exp": int(time.time()) - 5}, settings.supabase_jwt_secret, algorithm="HS256")
-    wrong_aud = jwt.encode({"sub": uid, "aud": "x", "exp": int(time.time()) + 60}, settings.supabase_jwt_secret, algorithm="HS256")
-    forged = jwt.encode({"sub": uid, "aud": "authenticated", "exp": int(time.time()) + 60}, "other" * 10, algorithm="HS256")
-    none_alg = jwt.encode({"sub": uid, "aud": "authenticated", "exp": int(time.time()) + 60}, "", algorithm="none")
-    for bad in (expired, wrong_aud, forged, none_alg):
-        assert c.get("/v1/profile", headers={"Authorization": f"Bearer {bad}"}).status_code == 401
+    with pytest.raises(RuntimeError, match="FIREBASE_PROJECT_ID"):
+        create_app(settings, store)
 
 
 def test_full_flow_register_onboard_lesson_delete(client, user):
@@ -198,6 +175,25 @@ def test_revenuecat_disabled_without_secret(client):
     assert client.post("/v1/webhooks/revenuecat", json={"event": {"type": "TEST"}}, headers={"Authorization": ""}).status_code == 401
 
 
+def test_revenuecat_retries_and_older_events_preserve_the_latest_tier(settings, store):
+    from fastapi.testclient import TestClient
+
+    from learni_api.app import create_app
+
+    settings.revenuecat_webhook_secret = "synthetic-webhook-secret"
+    client = TestClient(create_app(settings, store))
+    uid, headers = new_user()
+    client.post("/v1/auth/sync", json={}, headers=headers)
+    webhook_headers = {"Authorization": settings.revenuecat_webhook_secret}
+    purchase = {"id": "newer", "type": "INITIAL_PURCHASE", "app_user_id": uid, "event_timestamp_ms": 2000}
+    older = {"id": "older", "type": "EXPIRATION", "app_user_id": uid, "event_timestamp_ms": 1000}
+    assert client.post("/v1/webhooks/revenuecat", json={"event": purchase}, headers=webhook_headers).json() == {"ok": True}
+    assert client.post("/v1/webhooks/revenuecat", json={"event": purchase}, headers=webhook_headers).json()["duplicate"]
+    assert client.post("/v1/webhooks/revenuecat", json={"event": older}, headers=webhook_headers).json()["ignored"] == "older event"
+    assert store.get("memberships", user_id=uid)["tier"] == "pro"
+    assert [event["name"] for event in store.select("analytics_events", user_id=uid)] == ["purchase"]
+
+
 def test_expired_pro_downgrades(client, user, store):
     uid, h = user
     client.post("/v1/auth/sync", json={}, headers=h)
@@ -211,10 +207,10 @@ def test_analytics_consent(client, user, store):
     uid, h = user
     client.post("/v1/analytics/events", json={"name": "app_open"}, headers=h)
     assert store.select("analytics_events", user_id=uid) == []
-    client.post("/v1/analytics/events", json={"name": "trial_start"}, headers=h)  # essenziell
+    assert client.post("/v1/analytics/events", json={"name": "trial_start"}, headers=h).status_code == 202
     client.patch("/v1/profile", json={"consents": {"analytics": True}}, headers=h)
     client.post("/v1/analytics/events", json={"name": "app_open", "props": {"x": 1}}, headers=h)
-    assert [e["name"] for e in store.select("analytics_events", user_id=uid)] == ["trial_start", "app_open"]
+    assert [e["name"] for e in store.select("analytics_events", user_id=uid)] == ["app_open"]
     assert client.post("/v1/analytics/events", json={"name": "hack"}, headers=h).status_code == 422
 
 

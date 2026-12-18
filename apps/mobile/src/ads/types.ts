@@ -5,6 +5,6 @@ export interface Ads {
   /** ATT (iOS) -> UMP/TCF (EU) -> SDK-Init. Idempotent. */
   init(ctx: Pick<AdContext, "ageBracket" | "personalizedConsent">): Promise<void>;
   /** Freiwillige Rewarded Ad. true = Belohnung verdient. */
-  showRewarded(): Promise<boolean>;
+  showRewarded(ticket?: string): Promise<boolean>;
   showInterstitial(): Promise<void>;
 }

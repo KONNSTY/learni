@@ -177,6 +177,8 @@ export const de = {
   "tutorProfile.empty": "Noch nichts gespeichert. Das Profil entsteht nur aus deinem Lernverhalten.",
   "tutorProfile.delete": "KI-Profil löschen",
   "tutorProfile.deleted": "KI-Profil gelöscht.",
+  "delete.recentSignIn": "Melde dich erneut an und öffne danach die Kontolöschung.",
+  "delete.signInAgain": "Abmelden und neu anmelden",
   "delete.title": "Konto löschen",
   "delete.body": "Dabei werden Profil, Lernstand, Lernermodell und KI-Profil unwiderruflich gelöscht. Ein aktives Abo musst du separat im Store kündigen.",
   "delete.warning": "Diese Aktion kann nicht rückgängig gemacht werden.",

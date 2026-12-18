@@ -4,9 +4,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
 
 from ..config import RemoteConfig
-from ..store import Store
+from ..store import Store, UsageHold
 
 
 @dataclass
@@ -60,15 +61,21 @@ class BudgetService:
         cap = float(self.cfg.get("global_cost_kill_switch_cents_per_day", default=0) or 0)
         if cap <= 0:
             return False
-        total = sum(float(r.get("cost_cents", 0.0)) for r in self.store.select("usage_daily", day=day))
-        return total >= cap
+        return self.store.daily_cost_cents(day) >= cap
 
     def charge(self, user_id: str, seconds: float, cents: float, now: datetime | None = None) -> None:
         day = today_key(now)
-        row = self.store.get("usage_daily", user_id=user_id, day=day) or {"user_id": user_id, "day": day, "ai_seconds": 0, "cost_cents": 0.0}
-        row["ai_seconds"] = int(row.get("ai_seconds", 0)) + int(round(seconds))
-        row["cost_cents"] = float(row.get("cost_cents", 0.0)) + float(cents)
-        self.store.upsert("usage_daily", row)
+        self.store.add_usage(user_id, day, int(round(seconds)), float(cents))
+
+    def reserve(self, user_id: str, tier: str, region: str, seconds: int, *, explanation: bool = False) -> UsageHold | None:
+        limits = self._limits(tier, region)
+        global_limit = float(self.cfg.get("global_cost_kill_switch_cents_per_day", default=0))
+        key = "explanation_reserve_cents" if explanation else "turn_reserve_cents"
+        estimate = float(self.cfg.get("costs", key, default=1.0 if explanation else 10.0))
+        hold = UsageHold(str(uuid4()), user_id, today_key(), seconds, estimate)
+        if self.store.reserve_usage(hold, seconds_limit=limits[0], cost_limit=limits[1], global_limit=global_limit):
+            return hold
+        return None
 
     def can_spend(self, user_id: str, tier: str, regional_tier: str = "tier1", now: datetime | None = None) -> BudgetStatus:
         return self.status(user_id, tier, regional_tier, now)

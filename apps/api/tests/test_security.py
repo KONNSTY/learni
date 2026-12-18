@@ -8,11 +8,55 @@ import pytest
 from conftest import ROOT, b64, new_user, wav_bytes
 from fastapi.testclient import TestClient
 
+from learni_api import security
 from learni_api.app import create_app
 from learni_api.providers.base import ProviderError
 from learni_api.providers.stt import GroqSTT
+from learni_api.voice.pipeline import ConversationBuffer
 
 SECRET = "gsk_TOPSECRETVALUE1234567890abcdef"
+
+
+def test_body_limit_counts_streamed_bytes_before_parsing(app, monkeypatch):
+    monkeypatch.setattr(security, "MAX_BODY_BYTES", 32)
+
+    async def body(*chunks):
+        for chunk in chunks:
+            yield chunk
+
+    async def requests():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            headers = {"Content-Type": "application/json"}
+            within_limit = await client.post("/v1/voice/turn", headers=headers, content=body(b"{}", b" " * 30))
+            too_large = await client.post("/v1/voice/turn", headers=headers, content=body(b"{}", b" " * 30, b" "))
+            declared_large = await client.post("/v1/voice/turn", headers=headers, content=b" " * 33)
+        assert within_limit.status_code == 401
+        assert too_large.status_code == declared_large.status_code == 413
+        assert too_large.headers["Cache-Control"] == "no-store"
+
+    asyncio.run(requests())
+
+
+def test_invalid_password_is_not_returned_in_validation_error(client):
+    password = "test"
+    result = client.post("/v1/auth/register", json={"email": "learner@example.test", "password": password})
+    assert result.status_code == 422
+    assert result.json()["detail"][0]["loc"] == ["body", "password"]
+    assert "input" not in result.json()["detail"][0]
+
+
+def test_conversation_buffer_evicts_old_entries_and_drops_audio_on_revocation():
+    buffer = ConversationBuffer(max_conversations=2)
+    message = [{"role": "user", "content": "Hola"}]
+    buffer.remember("learner", "es", message, has_audio=True)
+    buffer.remember("learner", "fr", message, has_audio=False)
+    assert buffer.get("learner", "es") == message
+    assert buffer.get("learner", "es", allow_audio=False) == []
+    assert buffer.get("learner", "es") == []
+    assert buffer.get("learner", "fr", allow_audio=False) == message
+    buffer.remember("second", "es", message, has_audio=False)
+    buffer.remember("third", "es", message, has_audio=False)
+    assert buffer.get("learner", "fr") == []
 
 
 def test_provider_errors_and_logs_never_contain_keys(caplog):
@@ -31,7 +75,7 @@ def test_pipeline_survives_provider_failure_without_leaking(settings, store, cap
         name, is_mock = "boom", False
 
         async def transcribe(self, audio, *, language_hint, mime="audio/wav"):
-            raise ProviderError("HTTP 500")
+            raise httpx.ConnectError("temporarily unavailable")
 
     prov = build_providers(settings, RemoteConfig(settings))
     prov.stt = BoomSTT()
@@ -44,7 +88,7 @@ def test_pipeline_survives_provider_failure_without_leaking(settings, store, cap
 
 
 def test_health_and_config_expose_no_secrets(settings, store):
-    settings.groq_api_key, settings.supabase_service_role_key, settings.supabase_jwt_secret = SECRET, "svc-role-XYZ", "jwt-secret-XYZ"
+    settings.groq_api_key, settings.database_url, settings.email_mfa_secret = SECRET, "svc-role-XYZ", "jwt-secret-XYZ"
     settings.revenuecat_webhook_secret = "rc-secret-XYZ"
     c = TestClient(create_app(settings, store))
     blob = c.get("/health").text + c.get("/v1/config").text + c.get("/v1/languages").text
@@ -65,9 +109,8 @@ def test_unhandled_error_returns_generic_500(settings, store):
 
 
 def test_all_v1_routes_require_auth_except_public(client):
-    public = {("GET", "/v1/config"), ("GET", "/v1/languages"), ("POST", "/v1/webhooks/revenuecat"), ("GET", "/v1/audio/{path:path}"),
-              ("POST", "/v1/auth/register"), ("POST", "/v1/auth/login"),
-              ("POST", "/v1/auth/email-mfa/start"), ("POST", "/v1/auth/email-mfa/verify")}
+    public = {("GET", "/v1/config"), ("GET", "/v1/languages"), ("POST", "/v1/webhooks/revenuecat"), ("POST", "/v1/webhooks/stripe"), ("GET", "/v1/ads/rewarded/admob"),
+              ("GET", "/v1/audio/{path:path}"), ("POST", "/v1/auth/register"), ("POST", "/v1/auth/login"), ("POST", "/v1/auth/password/reset")}
     for r in client.app.routes:
         if not getattr(r, "path", "").startswith("/v1"):
             continue
@@ -112,24 +155,3 @@ def test_repo_has_no_service_role_or_secret_in_mobile_sources():
         assert not pat.search(f.read_text(encoding="utf-8")), f
     for f in (ROOT / "apps" / "mobile").glob("app.config.ts"):
         assert not pat.search(f.read_text(encoding="utf-8")), f
-
-
-def test_email_verification_flag_off_by_default_and_enforced_when_on(settings, store):
-    import time
-    import uuid
-
-    import jwt
-
-    settings.supabase_jwt_secret = "s" * 40
-    uid = str(uuid.uuid4())
-
-    def token(verified):
-        return jwt.encode({"sub": uid, "aud": "authenticated", "exp": int(time.time()) + 60, "email": "a@b.de", "app_metadata": {"provider": "email"},
-                           "user_metadata": {"email_verified": verified}}, settings.supabase_jwt_secret, algorithm="HS256")
-
-    off = TestClient(create_app(settings, store))
-    assert off.get("/v1/profile", headers={"Authorization": f"Bearer {token(False)}"}).status_code == 200  # frei testbar
-    settings.flag_overrides = {"require_email_verification": True}
-    on = TestClient(create_app(settings, store))
-    assert on.get("/v1/profile", headers={"Authorization": f"Bearer {token(False)}"}).status_code == 403
-    assert on.get("/v1/profile", headers={"Authorization": f"Bearer {token(True)}"}).status_code == 200

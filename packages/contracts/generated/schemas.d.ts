@@ -225,5 +225,7 @@ export interface LLMTurn {
   options?: string[];
   expected_answer: string | null;
   hint?: string | null;
+  objective_met?: boolean | null;
+  practice_focus?: "vocabulary" | "grammar" | "comprehension" | null;
   translation?: string | null;
 }

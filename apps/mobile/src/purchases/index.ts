@@ -17,13 +17,21 @@ export function createPurchases(api: LearniApi, onTierChanged: () => Promise<voi
     return {
       sandbox: true,
       async init() { /* nichts */ },
+      async logout() { /* nichts */ },
       async purchase() { await api.devSetTier("pro"); await onTierChanged(); return { pro: true, cancelled: false }; },
       async restore() { return false; },
     };
   }
   return {
     sandbox: false,
-    async init(userId) { rc.configure({ apiKey: key, appUserID: userId }); },
+    async init(userId) {
+      if (!await rc.isConfigured()) rc.configure({ apiKey: key, appUserID: userId });
+      else if (await rc.getAppUserID() !== userId) await rc.logIn(userId);
+    },
+    async logout() {
+      try { if (await rc.isConfigured() && !await rc.isAnonymous()) await rc.logOut(); }
+      catch { /* Account sign-out can complete offline. */ }
+    },
     async purchase(plan) {
       try {
         const offerings = await rc.getOfferings();

@@ -30,19 +30,25 @@ class PromptLibrary:
         self.correction = (self.dir / "correction_style.md").read_text(encoding="utf-8").strip()
         self.injection = (self.dir / "injection_defense.md").read_text(encoding="utf-8").strip()
         self.languages: list[dict[str, Any]] = json.loads((self.dir.parent / "languages.json").read_text(encoding="utf-8"))
+        self._language_meta = {
+            path.stem.removeprefix("tutor_"): yaml.safe_load(path.read_text(encoding="utf-8"))
+            for path in self.dir.glob("tutor_*.yaml")
+        }
+        self._scenarios = {
+            path.stem: yaml.safe_load(path.read_text(encoding="utf-8"))
+            for path in sorted(self.scen_dir.glob("*.yaml"))
+        }
 
     def language_meta(self, code: str) -> dict[str, Any]:
-        f = self.dir / f"tutor_{code}.yaml"
-        if not f.exists():
+        if code not in self._language_meta:
             raise KeyError(f"no prompt file for language {code}")
-        return yaml.safe_load(f.read_text(encoding="utf-8"))
+        return self._language_meta[code]
 
     def scenario(self, scenario_id: str) -> dict[str, Any] | None:
-        f = self.scen_dir / f"{scenario_id}.yaml"
-        return yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else None
+        return self._scenarios.get(scenario_id)
 
     def scenarios(self) -> list[dict[str, Any]]:
-        return [yaml.safe_load(f.read_text(encoding="utf-8")) for f in sorted(self.scen_dir.glob("*.yaml"))]
+        return list(self._scenarios.values())
 
     def system_prompt(self, *, language: str, level: str, ui_language: str, tutor_profile: dict[str, Any] | None,
                       scenario_id: str | None, vocabulary: list[str], curriculum_context: str | None = None,
@@ -72,7 +78,7 @@ class PromptLibrary:
         profile_txt = "keine Angaben"
         if tutor_profile:
             parts = []
-            for key in ("goals", "interests", "typical_mistakes"):
+            for key in ("goals", "typical_mistakes"):
                 if tutor_profile.get(key):
                     parts.append(f"{key}: {', '.join(map(str, tutor_profile[key]))}")
             if tutor_profile.get("pace"):
