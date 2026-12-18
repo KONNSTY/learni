@@ -10,10 +10,12 @@ import { useI18n } from "../i18n";
 import { devSignIn, requestPasswordReset, signIn, signInWithPassword, signUp, verifyPasswordEmailCode } from "../state/controller";
 import { devBypassAvailable } from "../auth/devBypass"; // DEV-BYPASS
 import { useTheme } from "../theme";
+import { useApp } from "../state/store";
 
 export function LoginScreen() {
   const th = useTheme();
   const { t } = useI18n();
+  const pilotEmailOnly = useApp((s) => s.config?.feature_flags.manual_pro_pilot === true);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [email, setEmail] = useState("");
@@ -116,7 +118,7 @@ export function LoginScreen() {
           </View>
         )}
 
-        {http && firebase && !challengeId && (
+        {http && firebase && !pilotEmailOnly && !challengeId && (
           <>
             {Platform.OS === "ios" && <Button testID="login-apple" label={t("login.apple")} loading={busy === "apple"} onPress={() => oauth("apple")} />}
             {googleAvailable && <Button testID="login-google" label={t("login.google")} variant="secondary" loading={busy === "google"} onPress={() => oauth("google")} />}

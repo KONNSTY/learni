@@ -1,5 +1,7 @@
 # Learni-Live-Test vorbereiten
 
+Für eingeladene Pro-Testkonten gilt der [Pilotleitfaden](PILOT.md). Die Zahlungs- und Werbeschritte in diesem Dokument gehören zur späteren Marktabnahme.
+
 ## Isolierte Abnahme
 
 Die lokale Abnahme verwendet eine eigene PostgreSQL-Datenbank, Firebase-Auth- und Firestore-Emulator, einen lokalen Redis und synthetische Konten. Caddy und FastAPI binden an Loopback. Für den Browserlauf werden Sprache und Mailversand simuliert. Integrationstests verwenden echte Medien-Dekodierung und prüfen die Fehlerszenarien an den lokalen Diensten. Der CI-Lauf nutzt denselben Vertrag und startet PostgreSQL, Redis und die Firebase-Emulatoren.

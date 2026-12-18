@@ -29,8 +29,8 @@ Für GPT-6 Luna werden konservativ die EU-Data-Zone-Listenpreise von 0,12 USD Ei
 Freigeben oder entziehen aus dem API-Container mit dessen Firebase Admin- und Mail-Umgebung:
 
 ```bash
-docker compose exec api python -m learni_api.pilot_subscription grant <firebase-uid> --confirm-project <projekt-id> --days 14
-docker compose exec api python -m learni_api.pilot_subscription revoke <firebase-uid> --confirm-project <projekt-id>
+docker compose -p learni-pilot -f compose.yaml -f deploy/pilot/compose.override.yaml exec api python -m learni_api.pilot_subscription grant <firebase-uid> --confirm-project <projekt-id> --days 14
+docker compose -p learni-pilot -f compose.yaml -f deploy/pilot/compose.override.yaml exec api python -m learni_api.pilot_subscription revoke <firebase-uid> --confirm-project <projekt-id>
 ```
 
 Das Werkzeug speichert die Freigabe und verschickt die zugehörige Mitteilung. Exit-Code 2 bedeutet, dass Firestore gespeichert hat und SMTP fehlgeschlagen ist. Bei Zahlungen werden erst nach separater Billing-Abnahme Zahlungsmitteilungen verarbeitet.
@@ -43,3 +43,7 @@ npm --prefix apps/mobile exec -- expo export --platform web
 ```
 
 `apps/mobile/dist` hinter dem TLS-Proxy ausliefern. Bei getrennter API-Domain die Web-Origin exakt in `CORS_ORIGINS` eintragen. Die Expo-Clientvariablen sind öffentlich. Firebase-Admin-, SMTP- und Azure-Anmeldedaten gehören in die geschützte API-Umgebung.
+
+### Laufende Pilotinstallation
+
+Der Web-Pilot verwendet die befristete [VPS-Adresse](https://learni.169.58.121.93.sslip.io/) und Firebase-Projekt `learni-staging-kr`. Das Web-Frontend lässt im Pilot die Anmeldung mit E-Mail und Passwort zu. Betreiber finden Compose-Datei und Web-Build auf dem VPS unter `/opt/learni-pilot`. Das gleichnamige Compose-Projekt betreibt PostgreSQL, Redis, API und Webserver getrennt von den vorhandenen Diensten. Der bestehende Caddy-Gateway leitet ausschließlich diese Pilotadresse an den Learni-Webcontainer weiter. Der Caddyfile-Entwurf für den Gateway und die Sicherung des Ausgangsstands liegen unter `/opt/learni-pilot` und müssen bei einer Neuerstellung des Gateway-Containers berücksichtigt werden.
