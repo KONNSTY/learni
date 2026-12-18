@@ -31,6 +31,7 @@ function VoiceStudio({ navigation, language }: Props & { language: string }) {
   const theme = useTheme();
   const api = useApp((s) => s.api)!;
   const profile = useApp((s) => s.user?.profile);
+  const maxAudioSeconds = useApp((s) => s.config?.voice?.max_audio_seconds);
   const languages = useApp((s) => s.languages);
   const isTest = useApp((s) => s.testMode);
   const target = languages.find((lang) => lang.code === language)?.native_name ?? language;
@@ -174,7 +175,7 @@ function VoiceStudio({ navigation, language }: Props & { language: string }) {
     setProblem("");
     setPhase("requesting");
     try {
-      const mic = await openMicrophone(() => { void finishRecording(); });
+      const mic = await openMicrophone(() => { void finishRecording(); }, maxAudioSeconds);
       if (activity.current !== key) { mic.cancel(); return; }
       recording.current = mic;
       setPhase("listening");

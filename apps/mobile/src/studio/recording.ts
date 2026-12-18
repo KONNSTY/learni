@@ -1,6 +1,6 @@
 export type VoiceClip = { audio_b64: string; audio_seconds: number; audio_mime: string };
 
-export async function openMicrophone(onLimit: () => void) {
+export async function openMicrophone(onLimit: () => void, maxSeconds = 30) {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") throw new Error("microphone unavailable");
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
   let recorder: MediaRecorder;
@@ -16,7 +16,7 @@ export async function openMicrophone(onLimit: () => void) {
   const started = performance.now();
   const chunks: Blob[] = [];
   recorder.addEventListener("dataavailable", (event) => { if (event.data.size) chunks.push(event.data); });
-  const limit = window.setTimeout(onLimit, 28000);
+  const limit = window.setTimeout(onLimit, Math.max(1, maxSeconds - 2) * 1000);
   const release = () => {
     clearTimeout(limit);
     stream.getTracks().forEach((track) => track.stop());

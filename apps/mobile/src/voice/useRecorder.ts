@@ -16,7 +16,7 @@ const OPTIONS = {
 };
 
 /** Push-to-talk und Auto-VAD. Die Datei wird sofort nach dem Lesen geloescht (Audio wird nie gespeichert). */
-export function useRecorder(onAutoStop?: () => void) {
+export function useRecorder(onAutoStop?: () => void, maxSeconds = 30) {
   const recorder = useAudioRecorder(OPTIONS);
   const [permission, setPermission] = useState<MicPermission>("unknown");
   const [recording, setRecording] = useState(false);
@@ -43,17 +43,22 @@ export function useRecorder(onAutoStop?: () => void) {
       recorder.record();
       vad.current = vadInit(); useVad.current = autoVad; setRecording(true);
       poll.current = setInterval(() => {
-        const db = recorder.getStatus().metering ?? -160;
+        const status = recorder.getStatus();
+        const db = status.metering ?? -160;
         const lin = Math.pow(10, db / 20);
         setLevel(lin);
-        if (useVad.current) {
+        if (onAutoStop && status.durationMillis >= Math.max(1, maxSeconds - 2) * 1000) {
+          if (poll.current) clearInterval(poll.current);
+          poll.current = null;
+          onAutoStop();
+        } else if (useVad.current) {
           vad.current = vadStep(vad.current, lin, defaultVad);
           if (vad.current.done) { useVad.current = false; onAutoStop?.(); }
         }
       }, 100);
       return true;
     } catch { setRecording(false); setPermission("denied"); return false; } // kein Mikrofon nutzbar -> Tipp-Alternative anbieten
-  }, [ensurePermission, onAutoStop, recorder]);
+  }, [ensurePermission, maxSeconds, onAutoStop, recorder]);
 
   const stop = useCallback(async (): Promise<Clip | null> => {
     if (poll.current) { clearInterval(poll.current); poll.current = null; }

@@ -24,7 +24,7 @@ export interface AnswerInput { language: string; answer: string | string[]; resp
 export interface VoiceTurnInput { language: string; audio_b64?: string; audio_seconds?: number; audio_mime?: string; text?: string; slow?: boolean; exercise_id?: string; scenario_id?: string }
 export interface VoiceTurnResult { transcript: string; events: LearniEvent[]; latency_ms: Record<string, number>; test_mode?: boolean; tutor_turn?: Exercise; pronunciation?: { overall: number; words: { word: string; score: number | null }[] } }
 export interface TutorProfile { language: string; goals: string[]; interests: string[]; typical_mistakes: string[]; pace: string }
-export interface RemoteConfig { pricing: { currency: string; monthly: number; yearly: number; trial_days: number }; free: { max_hearts: number; ai_seconds_per_day: number }; pro: { ai_seconds_per_day: number }; feature_flags: Record<string, boolean> }
+export interface RemoteConfig { voice?: { max_audio_seconds: number }; pricing: { currency: string; monthly: number; yearly: number; trial_days: number }; free: { max_hearts: number; ai_seconds_per_day: number }; pro: { ai_seconds_per_day: number }; feature_flags: Record<string, boolean> }
 
 export interface StudioLesson { id: string; title: string; goal: string; reference: string; page: number; source_url?: string; spoken_turns: number; completed: boolean; objective_demonstrated: boolean }
 export interface StudioState {

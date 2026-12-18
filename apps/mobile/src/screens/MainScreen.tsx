@@ -130,7 +130,8 @@ export function MainScreen({ navigation }: Props) {
     } catch (e) { if ((e as { status?: number }).status === 403) navigation.navigate("Consent", { mode: "voice" }); }
     finally { setThinking(false); }
   }, [api, language, navigation, submit]);
-  const rec = useRecorder(() => { void rec.stop().then(sendClip); });
+  const maxAudioSeconds = useApp((s) => s.config?.voice?.max_audio_seconds);
+  const rec = useRecorder(() => { void rec.stop().then(sendClip); }, maxAudioSeconds);
   const mic: MicControls = useMemo(() => ({
     recording: rec.recording, level: rec.level, denied: rec.permission === "denied",
     async start() {
