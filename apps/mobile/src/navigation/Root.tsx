@@ -47,8 +47,7 @@ export function Root() {
   useEffect(() => { void boot(); void loadThemePrefs().then(setMode); const id = setTimeout(() => setMinSplash(true), 700); return () => clearTimeout(id); }, [setMode]);
   useEffect(() => { if (uiLang) setLocale(uiLang); }, [uiLang, setLocale]);
   if (!booted || !minSplash) return <LoadingScreen />;
-  if (waitingForPro) return <PilotAccessScreen />;
-  const gate = gateFor({ signedIn, aiNoticeAck, language, ageKnown, consentDone, plan, onboarded });
+  const gate = waitingForPro ? "pilot" : gateFor({ signedIn, aiNoticeAck, language, ageKnown, consentDone, plan, onboarded });
   const navTheme = { ...(th.scheme === "dark" ? DarkTheme : DefaultTheme), colors: { ...(th.scheme === "dark" ? DarkTheme : DefaultTheme).colors, background: th.colors.bg, card: th.colors.surface, text: th.colors.text, primary: th.colors.primary, border: th.colors.border } };
   const anim = th.reduceMotion ? ("none" as const) : ("default" as const);
 
@@ -56,6 +55,7 @@ export function Root() {
     <NavigationContainer theme={navTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: anim === "none" ? "none" : "default", contentStyle: { backgroundColor: th.colors.bg } }}>
         {gate === "login" && <Stack.Screen name="Login" component={LoginScreen} />}
+        {gate === "pilot" && <Stack.Screen name="PilotAccess" component={PilotAccessScreen} />}
         {gate === "ai" && <Stack.Screen name="AiNotice" component={AiNoticeScreen} />}
         {gate === "language" && <Stack.Screen name="Language" component={LanguageSelectScreen} />}
         {gate === "age" && <Stack.Screen name="AgeGate" component={AgeGateScreen} />}
@@ -72,11 +72,13 @@ export function Root() {
               <Stack.Screen name="Paywall" component={PaywallScreen} />
               <Stack.Screen name="PronReport" component={PronReportScreen} />
               <Stack.Screen name="TutorProfile" component={TutorProfileScreen} />
-              <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
               <Stack.Screen name="LessonEnd" component={LessonEndScreen} options={{ gestureEnabled: false }} />
               <Stack.Screen name="Celebration" component={CelebrationScreen} options={{ gestureEnabled: false }} />
             </Stack.Group>
           </>
+        )}
+        {(gate === "pilot" || gate === "main") && (
+          <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ presentation: "modal", animation: anim === "none" ? "none" : "slide_from_bottom" }} />
         )}
       </Stack.Navigator>
     </NavigationContainer>

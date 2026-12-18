@@ -132,7 +132,7 @@ export function LoginScreen() {
 
         {msg ? <Text center color="textMuted" accessibilityLiveRegion="polite">{msg}</Text> : null}
         {!http && !firebase && <Text variant="caption" center color="textMuted">{t("login.devHint")}</Text>}
-        <Text variant="caption" center color="textMuted">{t("login.terms")}</Text>
+        <Text variant="caption" center color="textMuted">{t(pilotEmailOnly ? "login.pilotNotice" : "login.terms")}</Text>
       </View>
     </Screen>
   );

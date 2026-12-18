@@ -3,6 +3,7 @@ import type { PaywallTrigger } from "../events/types";
 export type Celebration = { kind: "streak"; value: number } | { kind: "levelup"; value: string };
 export type RootStackParamList = {
   Login: undefined;
+  PilotAccess: undefined;
   AiNotice: undefined;
   Language: { mode?: "switch" } | undefined;
   AgeGate: undefined;

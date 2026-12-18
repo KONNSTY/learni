@@ -23,8 +23,22 @@ export function LanguageSelectScreen({ navigation, route }: Props) {
   const current = useApp((s) => s.language);
   const [q, setQ] = useState("");
   const [cols, setCols] = useState(2);
+  const [selecting, setSelecting] = useState(false);
+  const [selectionFailed, setSelectionFailed] = useState(false);
   const list = useMemo(() => languages.filter((l) => !q || norm(l.name + " " + l.native_name).includes(norm(q))), [languages, q]);
-  const pick = async (code: string) => { await chooseLanguage(code); if (route.params?.mode === "switch") navigation.goBack(); };
+  const pick = async (code: string) => {
+    if (selecting) return;
+    setSelecting(true);
+    setSelectionFailed(false);
+    try {
+      await chooseLanguage(code);
+      if (route.params?.mode === "switch") navigation.goBack();
+    } catch {
+      setSelectionFailed(true);
+    } finally {
+      setSelecting(false);
+    }
+  };
   return (
     <Screen>
       <View style={{ flexDirection: "row", gap: th.space.sm, alignItems: "center" }}>
@@ -36,7 +50,7 @@ export function LanguageSelectScreen({ navigation, route }: Props) {
       <ScrollView contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         {list.length === 0 && <Text color="textMuted">{t("language.none")}</Text>}
         {list.map((l) => (
-          <Pressable key={l.code} testID={`language-${l.code}`} accessibilityRole="button" accessibilityLabel={`${l.badge} ${l.name}`} onPress={() => void pick(l.code)}
+          <Pressable key={l.code} testID={`language-${l.code}`} disabled={selecting} accessibilityRole="button" accessibilityLabel={`${l.badge} ${l.name}`} onPress={() => void pick(l.code)}
             style={{ flexBasis: cols === 1 ? "100%" : cols === 2 ? "47%" : "30%", flexGrow: 1, padding: th.space.md, borderRadius: th.radius.md, backgroundColor: th.colors.surface, borderWidth: 2, borderColor: current === l.code ? th.colors.primary : th.colors.border, gap: 8, alignItems: cols === 1 ? "center" : "flex-start", flexDirection: cols === 1 ? "row" : "column" }}>
             <LanguageBadge badge={l.badge} size={cols === 3 ? 36 : 48} />
             <View style={{ gap: 4 }}>
@@ -48,6 +62,7 @@ export function LanguageSelectScreen({ navigation, route }: Props) {
         ))}
       </ScrollView>
       <Text variant="caption" color="textMuted" center style={{ marginTop: th.space.sm }}>{t("language.hint")}</Text>
+      {selectionFailed && <Text accessibilityLiveRegion="polite" color="error">{t("error.generic")}</Text>}
       {route.params?.mode === "switch" && <Button variant="ghost" label={t("common.cancel")} onPress={() => navigation.goBack()} />}
     </Screen>
   );

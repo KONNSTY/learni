@@ -1,12 +1,16 @@
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../components/Button";
 import { Screen } from "../components/Screen";
 import { Text } from "../components/Text";
+import { useI18n } from "../i18n";
+import type { RootStackParamList } from "../navigation/types";
 import { refreshState, signOut } from "../state/controller";
 import { useApp } from "../state/store";
 
-export function PilotAccessScreen() {
+export function PilotAccessScreen({ navigation }: NativeStackScreenProps<RootStackParamList, "PilotAccess">) {
+  const { t } = useI18n();
   const english = useApp((s) => s.user?.profile.ui_language === "en");
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState("");
@@ -33,6 +37,7 @@ export function PilotAccessScreen() {
         <Button label={english ? "Check access" : "Freigabe prüfen"} loading={checking} onPress={() => void checkAccess()} />
         {message ? <View accessibilityLiveRegion="polite"><Text>{message}</Text></View> : null}
         <Button label={english ? "Sign out" : "Abmelden"} variant="secondary" onPress={() => void signOut()} />
+        <Button testID="delete-account" label={t("settings.delete")} variant="ghost" onPress={() => navigation.navigate("DeleteAccount")} />
       </View>
     </Screen>
   );

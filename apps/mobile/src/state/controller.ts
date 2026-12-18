@@ -133,9 +133,9 @@ export async function refreshState(): Promise<void> {
 }
 
 export async function chooseLanguage(code: string): Promise<void> {
-  appStore.set({ language: code });
+  const user = await guard(api().state(code));
   await savePrefs({ language: code });
-  await refreshState();
+  appStore.set({ language: code, user, budgetLimited: !!user.budget?.limited });
 }
 
 export async function patchProfile(patch: Parameters<LearniApi["patchProfile"]>[0]): Promise<Profile> {

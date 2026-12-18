@@ -155,3 +155,21 @@ def test_repo_has_no_service_role_or_secret_in_mobile_sources():
         assert not pat.search(f.read_text(encoding="utf-8")), f
     for f in (ROOT / "apps" / "mobile").glob("app.config.ts"):
         assert not pat.search(f.read_text(encoding="utf-8")), f
+
+
+def test_domain_pilot_delivers_account_codes_in_first_party_fragments(settings):
+    from urllib.parse import parse_qs, urlencode, urlsplit
+
+    from learni_api.routes.account_mail import account_action_link
+
+    settings.manual_pro_pilot = True
+    settings.public_base_url = "https://pilot.example.test/"
+    for mode in ("verifyEmail", "resetPassword"):
+        query = urlencode({"mode": mode, "oobCode": "synthetic+code/=",
+                           "continueUrl": "https://elsewhere.example.test/", "apiKey": "not-needed"})
+        generated = "https://project.firebaseapp.com/__/auth/action?" + query
+        link = urlsplit(account_action_link(settings, generated, mode))
+        assert (link.scheme, link.netloc, link.path, link.query) == ("https", "pilot.example.test", "/konto/aktion", "")
+        assert parse_qs(link.fragment) == {"mode": [mode], "oobCode": ["synthetic+code/="]}
+    with pytest.raises(ValueError, match="Unexpected Firebase email action"):
+        account_action_link(settings, "https://project.firebaseapp.com/__/auth/action?mode=verifyEmail", "verifyEmail")

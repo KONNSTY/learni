@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from typing import Annotated
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
 from firebase_admin import App
@@ -18,6 +19,18 @@ from ..schemas import EmailActionRequest
 log = logging.getLogger("learni.account_mail")
 
 
+def account_action_link(settings: Settings, firebase_link: str, mode: str) -> str:
+    if not settings.manual_pro_pilot:
+        return firebase_link
+    params = parse_qs(urlsplit(firebase_link).query)
+    codes = params.get("oobCode", [])
+    if params.get("mode") != [mode] or len(codes) != 1:
+        raise ValueError("Unexpected Firebase email action")
+    fragment = urlencode({"mode": mode, "oobCode": codes[0]})
+    # A fragment keeps the single-use Firebase code out of reverse-proxy requests and logs.
+    return f"{settings.public_base_url.rstrip('/')}/konto/aktion#{fragment}"
+
+
 def register_account_mail_routes(app: FastAPI, settings: Settings, identity: App | None) -> None:
     @app.post("/v1/auth/email/verify", status_code=204)
     async def send_verification(request: Request, user: Annotated[AuthUser, Depends(firebase_user)]) -> Response:
@@ -28,8 +41,9 @@ def register_account_mail_routes(app: FastAPI, settings: Settings, identity: App
         if not request.app.state.limiter.allow(user.user_id, "verify_mail", 1 / 60, 2):
             raise HTTPException(429, "try again later")
         try:
-            link = await run_in_threadpool(lambda: firebase_auth.generate_email_verification_link(user.email, app=identity))
-        except firebase_exceptions.FirebaseError:
+            generated = await run_in_threadpool(lambda: firebase_auth.generate_email_verification_link(user.email, app=identity))
+            link = account_action_link(settings, generated, "verifyEmail")
+        except (firebase_exceptions.FirebaseError, ValueError):
             raise HTTPException(503, "authentication temporarily unavailable") from None
         if not await notify(settings, "auth.verify", {"email": user.email, "link": link}):
             raise HTTPException(503, "authentication temporarily unavailable")
@@ -37,11 +51,12 @@ def register_account_mail_routes(app: FastAPI, settings: Settings, identity: App
 
     async def send_reset_link(email: str) -> None:
         try:
-            link = await run_in_threadpool(lambda: firebase_auth.generate_password_reset_link(email, app=identity))
+            generated = await run_in_threadpool(lambda: firebase_auth.generate_password_reset_link(email, app=identity))
+            link = account_action_link(settings, generated, "resetPassword")
             await notify(settings, "auth.reset", {"email": email, "link": link})
-        except firebase_exceptions.FirebaseError as exc:
+        except (firebase_exceptions.FirebaseError, ValueError) as exc:
             if not isinstance(exc, firebase_auth.UserNotFoundError):
-                log.warning("Firebase password reset request failed: %s", type(exc).__name__)
+                log.warning("Firebase account action link generation failed: %s", type(exc).__name__)
 
     @app.post("/v1/auth/password/reset", status_code=202)
     async def request_password_reset(body: EmailActionRequest, request: Request, background: BackgroundTasks) -> dict[str, str]:
