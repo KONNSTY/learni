@@ -38,7 +38,10 @@ def register_account_mail_routes(app: FastAPI, settings: Settings, identity: App
             raise HTTPException(404, "not found")
         if user.email_verified:
             return Response(status_code=204)
-        if not request.app.state.limiter.allow(user.user_id, "verify_mail", 1 / 60, 2):
+        limiter = request.app.state.limiter
+        if not limiter.allow(user.user_id, "verify_mail", 1 / 60, 2):
+            raise HTTPException(429, "try again later")
+        if settings.manual_pro_pilot and not limiter.allow("pilot", "verify_mail_global", 1 / 30, 20):
             raise HTTPException(429, "try again later")
         try:
             generated = await run_in_threadpool(lambda: firebase_auth.generate_email_verification_link(user.email, app=identity))

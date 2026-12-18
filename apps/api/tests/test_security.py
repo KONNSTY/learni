@@ -173,3 +173,30 @@ def test_domain_pilot_delivers_account_codes_in_first_party_fragments(settings):
         assert parse_qs(link.fragment) == {"mode": [mode], "oobCode": ["synthetic+code/="]}
     with pytest.raises(ValueError, match="Unexpected Firebase email action"):
         account_action_link(settings, "https://project.firebaseapp.com/__/auth/action?mode=verifyEmail", "verifyEmail")
+
+
+def test_pilot_verification_respects_shared_mail_budget(settings, monkeypatch):
+    from fastapi import FastAPI
+
+    from learni_api.auth import AuthUser, firebase_user
+    from learni_api.routes import account_mail
+
+    settings.manual_pro_pilot = True
+    settings.smtp_host = "smtp.example.test"
+    settings.smtp_username = "synthetic-mail-user"
+    settings.smtp_password = "synthetic-mail-password"
+    settings.smtp_sender = "synthetic@reglerproductions.com"
+    app = FastAPI()
+    app.state.limiter = security.RateLimiter(clock=lambda: 0)
+    app.dependency_overrides[firebase_user] = lambda: AuthUser("synthetic-learner", "synthetic@example.test")
+    account_mail.register_account_mail_routes(app, settings, object())
+
+    for _ in range(20):
+        assert app.state.limiter.allow("pilot", "verify_mail_global", 1 / 30, 20)
+
+    def unexpected_link(*args, **kwargs):
+        pytest.fail("The route must stop before generating or sending email")
+
+    monkeypatch.setattr(account_mail.firebase_auth, "generate_email_verification_link", unexpected_link)
+    response = TestClient(app).post("/v1/auth/email/verify")
+    assert response.status_code == 429
