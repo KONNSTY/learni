@@ -26,6 +26,7 @@ class PromptLibrary:
         self.dir = Path(content_dir) / "prompts"
         self.scen_dir = Path(content_dir) / "scenarios"
         self.template = (self.dir / "tutor_system.md").read_text(encoding="utf-8")
+        self.studio_template = (self.dir / "studio_tutor.md").read_text(encoding="utf-8")
         self.levels: dict[str, str] = yaml.safe_load((self.dir / "levels.yaml").read_text(encoding="utf-8"))
         self.correction = (self.dir / "correction_style.md").read_text(encoding="utf-8").strip()
         self.injection = (self.dir / "injection_defense.md").read_text(encoding="utf-8").strip()
@@ -49,6 +50,18 @@ class PromptLibrary:
 
     def scenarios(self) -> list[dict[str, Any]]:
         return list(self._scenarios.values())
+
+    def studio_prompt(self, *, language: str, level: str, ui_language: str, lesson_context: str, opening: bool) -> str:
+        return self.studio_template.format(
+            language_name=self.language_meta(language)["language_name"],
+            language=language,
+            ui_language=ui_language,
+            ui_language_name={"de": "Deutsch", "en": "Englisch"}[ui_language],
+            level=level,
+            level_rules=self.levels[level],
+            lesson_context=lesson_context,
+            phase="Einstieg" if opening else "Feedback und nächste Frage",
+        )
 
     def system_prompt(self, *, language: str, level: str, ui_language: str, tutor_profile: dict[str, Any] | None,
                       scenario_id: str | None, vocabulary: list[str], curriculum_context: str | None = None,

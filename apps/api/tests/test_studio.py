@@ -85,3 +85,32 @@ def test_model_context_uses_only_relevant_own_learning_data(client, user, monkey
     memory = next(msg["content"] for msg in messages if "learner_context" in msg["content"])
     assert all(value in memory for value in ("relevantnote", "grammar", '"objective_demonstrated": true'))
     assert all(value not in memory for value in ("wronglanguage", "unrelatednote", "otheraccount", "comprehension", uid, other_uid))
+
+
+def test_studio_retries_tutor_reply_without_a_next_question_and_explanation(client, user, monkeypatch):
+    from learni_api.providers.base import LLMResult
+
+    prompts = []
+
+    async def reply(system, *_args, **_kwargs):
+        prompts.append(system)
+        if len(prompts) == 1:
+            return LLMResult(
+                '{"say":"¡Hola!","translation":"Hallo!","exercise_type":"none","expected_answer":null}', "synthetic-model",
+            )
+        return LLMResult(
+            '{"say":"¡Hola! ¿Cómo te llamas?","translation":"Hallo! Wie heißt du?",'
+            '"hint":"Mit Me llamo … stellst du dich vor.","exercise_type":"none","expected_answer":null}',
+            "synthetic-model",
+        )
+
+    monkeypatch.setattr(client.app.state.providers.llm, "complete", reply)
+    result = client.post("/v1/studio/turn", headers=user[1], json={
+        "language": "es", "lesson_id": "es-01", "text": "Hola",
+    })
+    assert result.status_code == 200, result.text
+    assert result.json()["caption"] == "¡Hola! ¿Cómo te llamas?"
+    assert result.json()["hint"] == "Mit Me llamo … stellst du dich vor."
+    assert len(prompts) == 2
+    assert "Feedback und nächste Frage" in prompts[0]
+    assert "Stelle in say am Ende genau eine Frage" in prompts[1]

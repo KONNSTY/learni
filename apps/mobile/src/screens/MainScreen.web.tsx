@@ -39,6 +39,7 @@ function VoiceStudio({ navigation, language }: Props & { language: string }) {
   const [tab, setTab] = useState<Tab>("studio");
   const [chosen, setChosen] = useState("");
   const [reply, setReply] = useState<StudioReply | null>(null);
+  const explanation = reply?.hint;
   const [phase, setPhase] = useState<Phase>("idle");
   const [translation, setTranslation] = useState(profile?.settings.show_translation ?? true);
   const [voice, setVoice] = useState(profile?.settings.avatar_voice ?? true);
@@ -115,6 +116,15 @@ function VoiceStudio({ navigation, language }: Props & { language: string }) {
       else speakLocal(segment.text, language, slow, done);
     }
     playSegment(0);
+  }
+
+  function playExplanation(explanation: string) {
+    interrupt();
+    const key = activity.current;
+    setPhase("speaking");
+    speakLocal(explanation, profile?.ui_language ?? locale, false, () => {
+      if (activity.current === key) setPhase("idle");
+    });
   }
 
   async function send(input: Omit<StudioTurn, "language" | "lesson_id">) {
@@ -232,7 +242,12 @@ function VoiceStudio({ navigation, language }: Props & { language: string }) {
                   <p lang={language}>{caption}</p>
                   {translation && reply?.translation && reply.translation !== caption && <small>{reply.translation}</small>}
                 </> : <p>{lesson?.goal ?? copy("Hier beginnt dein Gespräch mit Learni.", "Your conversation with Learni starts here.")}</p>}
-                {reply?.hint && <details><summary>{copy("Hinweis", "Hint")}</summary><small>{reply.hint}</small></details>}
+                {explanation && <div className="studio-explanation">
+                  <small><strong>{copy("Kurz erklärt", "Quick explanation")}</strong> · {explanation}</small>
+                  <button type="button" disabled={busy || listening} onClick={() => playExplanation(explanation)}>
+                    {copy("Erklärung anhören", "Listen to explanation")}
+                  </button>
+                </div>}
                 {reply?.transcript && <small className="studio-transcript">{copy("Du", "You")} · <span lang={language}>{reply.transcript}</span></small>}
               </div>
               <div className="studio-controls">

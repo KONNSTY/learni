@@ -2,6 +2,8 @@
 
 [Bearbeitbarer Figma-Entwurf](https://www.figma.com/design/j6D792GsSxEBJeEmyrjAAQ/Learni-Sprachstudio?node-id=2-2)
 
+Der Tutor leitet die gewählte Lektion mit kurzen Fragen. Nach einer Antwort gibt er konkretes Feedback oder korrigiert einen wichtigen Punkt und stellt die nächste Frage in der Zielsprache. Unter **Kurz erklärt** steht ein Lernhinweis in der App-Sprache. **Erklärung anhören** liest ihn mit der Stimme des Geräts vor.
+
 Das Sprachstudio ist der Web-Einstieg nach der Anmeldung. Die erste Nachricht wird anhand der gewählten Lektion erzeugt. Der Nutzer antwortet per Mikrofon oder über das optionale Textfeld. Die Antwort erscheint in der Lernsprache als Untertitel. Die deutsche oder englische Übersetzung kann eingeblendet werden. Für den Lernfortschritt zählen erkannte Audioantworten im Unterricht. Eine Lektion vergibt nach drei gesprochenen Antworten einmalig 15 XP. Der Abschluss dokumentiert die Übungspraxis. Beobachtete Sprechziele und Übungsschwerpunkte erscheinen zusätzlich im Lernprofil. Die Einstufung bleibt die aus dem bestehenden Learni-Lernstand.
 
 ## Lehrplan und Quellen

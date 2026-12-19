@@ -164,7 +164,7 @@ async def test_mock_playback_does_not_decide_studio_progress(app, user, monkeypa
 
     async def tutor(*_, **__):
         return LLMResult(
-            '{"say":"Hola, Alex.","translation":"Hallo, Alex.","exercise_type":"none","expected_answer":null,"options":[]}',
+            '{"say":"Hola, Alex. ¿Cómo estás?","translation":"Hallo, Alex. Wie geht es dir?","hint":"Cómo estás fragt nach dem Befinden.","exercise_type":"none","expected_answer":null,"options":[]}',
             "synthetic-test-model",
         )
 

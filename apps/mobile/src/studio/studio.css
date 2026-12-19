@@ -129,8 +129,8 @@
 }
 .studio-caption p { font-size: clamp(1.05rem, 3.5vw, 1.42rem); font-weight: 620; line-height: 1.35; }
 .studio-caption small { color: var(--muted); font-size: .92rem; }
-.studio-caption details { font-size: .9rem; }
-.studio-caption summary { cursor: pointer; color: var(--accent); }
+.studio-caption .studio-explanation { display: grid; justify-items: center; gap: .45rem; border-top: 1px solid var(--line); padding-top: .45rem; margin-top: .22rem; }
+.studio-explanation strong { color: var(--ink); }
 .studio-caption .studio-transcript { border-top: 1px solid var(--line); padding-top: .45rem; margin-top: .22rem; }
 .studio-controls, .studio-utility, .studio-form { display: flex; gap: .4rem; justify-content: center; align-items: center; flex-wrap: wrap; }
 .studio-controls button[aria-pressed="true"] { background: color-mix(in srgb, var(--surface) 72%, transparent); }
