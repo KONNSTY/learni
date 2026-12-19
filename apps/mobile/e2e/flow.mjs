@@ -19,11 +19,14 @@ try {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const heading = (name) => page.getByRole("heading", { name, exact: true }).waitFor();
 
+  const email = `smoke-${randomUUID()}@example.test`;
+  const password = "synthetic-local-password";
+
   await page.goto(baseUrl);
   await click("login-toggle-mode");
-  await testId("login-email").fill(`smoke-${randomUUID()}@example.test`);
-  await testId("login-password").fill("synthetic-local-password");
-  await testId("login-confirm").fill("synthetic-local-password");
+  await testId("login-email").fill(email);
+  await testId("login-password").fill(password);
+  await testId("login-confirm").fill(password);
   await click("login-submit");
   await click("ai-ok");
   await click("language-es");
@@ -61,12 +64,23 @@ try {
   await button("Speichern").click();
   await page.getByText("Gespeichert.", { exact: true }).waitFor();
   await button("Konto und Einstellungen").click();
+  await click("profile-sign-out");
+  await click("profile-confirm-sign-out");
+  await testId("login-email").waitFor();
+  await page.reload();
+  await testId("login-email").fill(email);
+  await testId("login-password").fill(password);
+  await click("login-submit");
+  await heading("Dein Gespräch");
+  await button("Lernprofil").click();
+  await heading("Dein Lernprofil");
+  await button("Konto und Einstellungen").click();
   await click("delete-account");
   await click("delete-confirm");
   await testId("login-submit").waitFor();
 
   assert.deepEqual(browserErrors, []);
-  console.log("Browser flow passed: account, onboarding, course, tutor turn, profile and deletion.");
+  console.log("Browser flow passed: account, onboarding, course, tutor turn, profile, logout, sign-in and deletion.");
 } finally {
   await browser.close();
 }

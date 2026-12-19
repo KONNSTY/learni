@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import React, { useEffect, useState } from "react";
-import { Alert, Share, Switch, TextInput, View } from "react-native";
+import { Share, Switch, TextInput, View } from "react-native";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { Screen } from "../components/Screen";
@@ -23,6 +23,16 @@ export function ProfileScreen({ navigation }: NativeStackScreenProps<RootStackPa
   const s = user?.profile.settings;
   const [accountEmailAddress, setAccountEmailAddress] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState(user?.profile.display_name ?? "");
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const leaveAccount = async () => {
+    setSigningOut(true);
+    setSignOutFailed(false);
+    try { await signOut(); }
+    catch { setSignOutFailed(true); }
+    finally { setSigningOut(false); }
+  };
   useEffect(() => { void accountEmail().then(setAccountEmailAddress).catch(() => setAccountEmailAddress(null)); }, []);
   useEffect(() => { setDisplayName(user?.profile.display_name ?? ""); }, [user?.profile.display_name]);
   const Row = ({ label, k }: { label: string; k: "avatar_voice" | "sfx" | "haptics" | "show_translation" | "auto_vad" }) => (
@@ -56,7 +66,16 @@ export function ProfileScreen({ navigation }: NativeStackScreenProps<RootStackPa
         <Button variant="secondary" label={t("settings.tutorProfile")} onPress={() => navigation.navigate("TutorProfile")} />
         <Button variant="secondary" label={t("settings.export")} onPress={() => void exportData()} />
         {mockAllowed && env.apiMode === "mock" || __DEV__ ? <Button testID="dev-toggle-pro" variant="ghost" label={`Test: ${user?.membership.tier === "pro" ? "→ Free" : "→ Pro"}`} onPress={() => void devSetTier(user?.membership.tier === "pro" ? "free" : "pro")} /> : null}
-        <Button variant="ghost" label={t("settings.signOut")} onPress={() => Alert.alert(t("settings.signOut"), undefined, [{ text: t("common.cancel"), style: "cancel" }, { text: t("settings.signOut"), onPress: () => void signOut() }])} />
+        {confirmSignOut ? (
+          <>
+            <Text>{t("settings.confirmSignOut")}</Text>
+            <Button testID="profile-confirm-sign-out" variant="secondary" label={t("settings.signOut")} loading={signingOut} onPress={leaveAccount} />
+            <Button variant="ghost" label={t("common.cancel")} disabled={signingOut} onPress={() => { setConfirmSignOut(false); setSignOutFailed(false); }} />
+            {signOutFailed && <Text accessibilityLiveRegion="polite">{t("settings.signOutFailed")}</Text>}
+          </>
+        ) : (
+          <Button testID="profile-sign-out" variant="ghost" label={t("settings.signOut")} onPress={() => setConfirmSignOut(true)} />
+        )}
         <Button testID="delete-account" variant="danger" label={t("settings.delete")} onPress={() => navigation.navigate("DeleteAccount")} />
         <Text variant="caption" color="textMuted" center>{t("ai.notice")}</Text>
       </View>

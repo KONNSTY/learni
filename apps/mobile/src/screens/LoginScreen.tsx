@@ -7,7 +7,7 @@ import { env, hasFirebase, localAuthAvailable } from "../config/env";
 import { googleAvailable } from "../auth/firebasePlatform";
 import { requestPasswordEmailCode, signOut as cancelAuth } from "../auth/session";
 import { useI18n } from "../i18n";
-import { devSignIn, requestPasswordReset, signIn, signInWithPassword, signUp, verifyPasswordEmailCode } from "../state/controller";
+import { completeEmailSignIn, devSignIn, requestPasswordReset, signIn, signInWithPassword, signUp, verifyPasswordEmailCode } from "../state/controller";
 import { devBypassAvailable } from "../auth/devBypass"; // DEV-BYPASS
 import { useTheme } from "../theme";
 import { useApp } from "../state/store";
@@ -24,6 +24,7 @@ export function LoginScreen() {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [otp, setOtp] = useState("");
+  const [codeVerified, setCodeVerified] = useState(false);
 
   const firebase = hasFirebase();
   const http = env.apiMode === "http";
@@ -50,12 +51,18 @@ export function LoginScreen() {
         if (password.length < 8) { setMsg(t("login.passwordTooShort")); return; }
         const r = await signUp(e, password);
         if (r === "emailTaken") setMsg(t("login.emailTaken"));
-        else if (r === "emailSent") { setMode("login"); setPassword(""); setConfirm(""); setMsg(t("login.confirmationSent")); }
+        else if (r === "emailSent" || r === "verificationMailFailed") {
+          setMode("login");
+          setPassword("");
+          setConfirm("");
+          setMsg(t(r === "emailSent" ? "login.confirmationSent" : "login.registrationMailFailed"));
+        }
         else if (r === "failed") setMsg(t("error.generic"));
       } else {
         const r = await signInWithPassword(e, password);
         if (r === "invalidCredentials") setMsg(t("login.invalidCredentials"));
         else if (r === "emailNotVerified") setMsg(t("login.confirmationSent"));
+        else if (r === "verificationMailFailed") setMsg(t("login.verificationMailFailed"));
         else if (r.startsWith("otpRequired:")) {
           const id = r.slice("otpRequired:".length);
           if (id) setChallengeId(id);
@@ -70,9 +77,28 @@ export function LoginScreen() {
     if (!challengeId) return;
     setBusy("verify"); setMsg(null);
     try {
-      const ok = await verifyPasswordEmailCode(challengeId, otp.trim());
-      if (ok) return;
-      setMsg(t("login.otpInvalid"));
+      if (!(await verifyPasswordEmailCode(challengeId, otp.trim()))) {
+        setMsg(t("login.otpInvalid"));
+        return;
+      }
+      setCodeVerified(true);
+      setOtp("");
+      await finishLogin();
+    } catch { setMsg(t("error.generic")); } finally { setBusy(null); }
+  };
+  const finishLogin = async () => {
+    setBusy("complete"); setMsg(null);
+    try { await completeEmailSignIn(); }
+    catch { setMsg(t("login.profileSyncFailed")); }
+    finally { setBusy(null); }
+  };
+  const cancelCode = async () => {
+    setBusy("cancel"); setMsg(null);
+    try {
+      await cancelAuth();
+      setChallengeId(null);
+      setCodeVerified(false);
+      setOtp("");
     } catch { setMsg(t("error.generic")); } finally { setBusy(null); }
   };
   const resendCode = async () => {
@@ -111,10 +137,16 @@ export function LoginScreen() {
 
         {http && challengeId && (
           <View style={{ gap: th.space.sm }}>
-            <TextInput testID="login-email-otp" value={otp} onChangeText={setOtp} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} placeholder={t("login.otpPlaceholder")} placeholderTextColor={th.colors.textMuted} style={input} />
-            <Button testID="login-verify-otp" label={t("login.verifyCode")} disabled={otp.length !== 6} loading={busy === "verify"} onPress={verifyCode} />
-            <Button testID="login-resend-otp" label={t("login.resendCode")} variant="ghost" loading={busy === "submit"} onPress={() => void resendCode()} />
-            <Button testID="login-cancel-otp" label={t("login.cancelCode")} variant="ghost" onPress={async () => { await cancelAuth(); setChallengeId(null); setOtp(""); setMsg(null); }} />
+            {codeVerified ? (
+              <Button testID="login-retry-sync" label={t("login.retrySync")} disabled={busy !== null} loading={busy === "complete"} onPress={finishLogin} />
+            ) : (
+              <>
+                <TextInput testID="login-email-otp" value={otp} onChangeText={setOtp} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} placeholder={t("login.otpPlaceholder")} placeholderTextColor={th.colors.textMuted} style={input} />
+                <Button testID="login-verify-otp" label={t("login.verifyCode")} disabled={otp.length !== 6 || busy !== null} loading={busy === "verify"} onPress={verifyCode} />
+                <Button testID="login-resend-otp" label={t("login.resendCode")} variant="ghost" disabled={busy !== null} loading={busy === "submit"} onPress={resendCode} />
+              </>
+            )}
+            <Button testID="login-cancel-otp" label={t("login.cancelCode")} variant="ghost" disabled={busy !== null} loading={busy === "cancel"} onPress={cancelCode} />
           </View>
         )}
 

@@ -94,27 +94,27 @@ export async function signIn(provider: Provider): Promise<"ok" | "failed" | `otp
   return "ok";
 }
 
-export async function signInWithPassword(email: string, password: string): Promise<"ok" | `otpRequired:${string}` | "invalidCredentials" | "emailNotVerified" | "failed"> {
+export async function signInWithPassword(email: string, password: string) {
   const result = await authSignInWithPassword(email, password, appStore.get().config?.feature_flags.domain_account_mail);
   if (!result.ok) {
-    if (result.message === "invalidCredentials" || result.message === "emailNotVerified") return result.message;
-    return "failed";
+    return result.message === "emailTaken" ? "failed" : result.message ?? "failed";
   }
   if (result.challengeId) return `otpRequired:${result.challengeId}`;
   await afterSignIn();
   return "ok";
 }
 
-export async function verifyPasswordEmailCode(challengeId: string, code: string): Promise<boolean> {
-  const verified = await authVerifyPasswordEmailCode(challengeId, code);
-  if (verified) await afterSignIn();
-  return verified;
+export const verifyPasswordEmailCode = authVerifyPasswordEmailCode;
+
+export async function completeEmailSignIn(): Promise<void> {
+  if (!(await hasSession())) throw new Error("Email session missing");
+  await afterSignIn();
 }
 
-export async function signUp(email: string, password: string): Promise<"ok" | "emailTaken" | "emailSent" | "failed"> {
+export async function signUp(email: string, password: string): Promise<"ok" | "emailTaken" | "emailSent" | "verificationMailFailed" | "failed"> {
   const result = await authSignUp(email, password, appStore.get().config?.feature_flags.domain_account_mail);
   if (!result.ok) return result.message === "emailTaken" ? "emailTaken" : "failed";
-  if (result.emailConfirmationRequired) return "emailSent";
+  if (result.verificationMail) return result.verificationMail === "sent" ? "emailSent" : "verificationMailFailed";
   await afterSignIn();
   return "ok";
 }

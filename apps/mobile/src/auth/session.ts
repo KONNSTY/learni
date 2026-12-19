@@ -92,7 +92,7 @@ export async function signIn(provider: Provider): Promise<PasswordResult> {
   }
 }
 
-export type PasswordResult = { ok: true; challengeId?: string } | { ok: false; message?: "emailTaken" | "invalidCredentials" | "emailNotVerified" };
+export type PasswordResult = { ok: true; challengeId?: string } | { ok: false; message?: "emailTaken" | "invalidCredentials" | "emailNotVerified" | "verificationMailFailed" };
 
 async function localAuthCall(path: string, email: string, password: string): Promise<PasswordResult> {
   if (!localAuthAvailable || !env.apiUrl) return { ok: false };
@@ -130,11 +130,13 @@ function authError(error: unknown): string | undefined {
   return (error as { code?: string } | null)?.code;
 }
 
-async function sendVerification(user: NonNullable<Auth["currentUser"]>, domainMail: boolean) {
-  if (domainMail) {
-    if (!(await authenticatedMailCall("email/verify"))?.ok) throw new Error("Verification mail unavailable");
-  } else {
+async function sendVerification(user: NonNullable<Auth["currentUser"]>, domainMail: boolean): Promise<boolean> {
+  try {
+    if (domainMail) return (await authenticatedMailCall("email/verify"))?.ok === true;
     await sendEmailVerification(user);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -145,9 +147,9 @@ export async function signInWithPassword(email: string, password: string, domain
   try {
     const { user } = await signInWithEmailAndPassword(auth, email.trim(), password);
     if (!user.emailVerified) {
-      try { await sendVerification(user, domainMail); } catch { /* A recent verification request may still be valid. */ }
+      const sent = await sendVerification(user, domainMail);
       await firebaseSignOut(auth);
-      return { ok: false, message: "emailNotVerified" };
+      return { ok: false, message: sent ? "emailNotVerified" : "verificationMailFailed" };
     }
     const challengeId = await requestPasswordEmailCode();
     if (challengeId) return { ok: true, challengeId };
@@ -169,14 +171,14 @@ export async function verifyPasswordEmailCode(challengeId: string, code: string)
   return true;
 }
 
-export async function signUp(email: string, password: string, domainMail = false): Promise<PasswordResult & { emailConfirmationRequired?: boolean }> {
+export async function signUp(email: string, password: string, domainMail = false): Promise<PasswordResult & { verificationMail?: "sent" | "failed" }> {
   const auth = firebaseAuth();
   if (!auth) return localAuthCall("/v1/auth/register", email, password);
   await secureStorage.removeItem(PROOF_KEY);
   try {
     const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    await sendVerification(user, domainMail);
-    return { ok: true, emailConfirmationRequired: true };
+    const sent = await sendVerification(user, domainMail);
+    return { ok: true, verificationMail: sent ? "sent" : "failed" };
   } catch (error) {
     return { ok: false, message: authError(error) === "auth/email-already-in-use" ? "emailTaken" : undefined };
   } finally {
