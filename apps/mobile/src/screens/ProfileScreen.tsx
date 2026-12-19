@@ -23,7 +23,6 @@ export function ProfileScreen({ navigation }: NativeStackScreenProps<RootStackPa
   const s = user?.profile.settings;
   const [accountEmailAddress, setAccountEmailAddress] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState(user?.profile.display_name ?? "");
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const leaveAccount = async () => {
@@ -66,16 +65,8 @@ export function ProfileScreen({ navigation }: NativeStackScreenProps<RootStackPa
         <Button variant="secondary" label={t("settings.tutorProfile")} onPress={() => navigation.navigate("TutorProfile")} />
         <Button variant="secondary" label={t("settings.export")} onPress={() => void exportData()} />
         {mockAllowed && env.apiMode === "mock" || __DEV__ ? <Button testID="dev-toggle-pro" variant="ghost" label={`Test: ${user?.membership.tier === "pro" ? "→ Free" : "→ Pro"}`} onPress={() => void devSetTier(user?.membership.tier === "pro" ? "free" : "pro")} /> : null}
-        {confirmSignOut ? (
-          <>
-            <Text>{t("settings.confirmSignOut")}</Text>
-            <Button testID="profile-confirm-sign-out" variant="secondary" label={t("settings.signOut")} loading={signingOut} onPress={leaveAccount} />
-            <Button variant="ghost" label={t("common.cancel")} disabled={signingOut} onPress={() => { setConfirmSignOut(false); setSignOutFailed(false); }} />
-            {signOutFailed && <Text accessibilityLiveRegion="polite">{t("settings.signOutFailed")}</Text>}
-          </>
-        ) : (
-          <Button testID="profile-sign-out" variant="ghost" label={t("settings.signOut")} onPress={() => setConfirmSignOut(true)} />
-        )}
+        <Button testID="profile-sign-out" variant="ghost" label={t("settings.signOut")} loading={signingOut} onPress={leaveAccount} />
+        {signOutFailed && <Text accessibilityLiveRegion="polite">{t("settings.signOutFailed")}</Text>}
         <Button testID="delete-account" variant="danger" label={t("settings.delete")} onPress={() => navigation.navigate("DeleteAccount")} />
         <Text variant="caption" color="textMuted" center>{t("ai.notice")}</Text>
       </View>

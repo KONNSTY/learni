@@ -230,13 +230,27 @@ export async function devSetTier(tier: Tier) { await guard(api().devSetTier(tier
 export const dismissPaywall = () => appStore.set({ paywall: null });
 export const showPaywall = (trigger: NonNullable<ReturnType<typeof appStore.get>["paywall"]>) => appStore.set({ paywall: trigger });
 
-export async function signOut() {
-  await authSignOut();
-  await purchases?.logout();
+function clearSignedInState() {
   selectPrefsAccount();
   const { api, languages, config, booted, testMode } = appStore.get();
   appStore.set({ ...initialData(), api, languages, config, booted, testMode });
   paywallHistory = {};
+  pendingPaywall = null;
+}
+
+export function watchAccountSession(userId: string) {
+  return firebaseAuth()?.onAuthStateChanged((user) => {
+    const state = appStore.get();
+    if (state.signedIn && state.user?.profile.user_id === userId && user?.uid !== userId) {
+      clearSignedInState();
+    }
+  });
+}
+
+export async function signOut() {
+  await authSignOut();
+  if (appStore.get().signedIn) clearSignedInState();
+  await purchases?.logout();
 }
 export async function deleteAccount() {
   const user = firebaseAuth()?.currentUser;

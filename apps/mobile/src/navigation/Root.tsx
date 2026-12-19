@@ -19,7 +19,7 @@ import { ProfileScreen } from "../screens/ProfileScreen";
 import { PronReportScreen } from "../screens/PronReportScreen";
 import { TutorProfileScreen } from "../screens/TutorProfileScreen";
 import { useI18n } from "../i18n";
-import { boot, loadThemePrefs } from "../state/controller";
+import { boot, loadThemePrefs, watchAccountSession } from "../state/controller";
 import { useApp } from "../state/store";
 import { useTheme, useThemeMode } from "../theme";
 import { gateFor } from "./gate";
@@ -35,6 +35,7 @@ export function Root() {
   const booted = useApp((s) => s.booted);
   const waitingForPro = useApp((s) => Boolean(s.signedIn && s.config?.feature_flags.manual_pro_pilot && s.user?.membership.tier !== "pro"));
   const signedIn = useApp((s) => s.signedIn);
+  const signedInUserId = useApp((s) => s.signedIn ? s.user?.profile.user_id : undefined);
   const aiNoticeAck = useApp((s) => s.aiNoticeAck);
   const language = useApp((s) => s.language);
   const ageKnown = useApp((s) => !!s.user?.profile.age_bracket);
@@ -46,6 +47,9 @@ export function Root() {
 
   useEffect(() => { void boot(); void loadThemePrefs().then(setMode); const id = setTimeout(() => setMinSplash(true), 700); return () => clearTimeout(id); }, [setMode]);
   useEffect(() => { if (uiLang) setLocale(uiLang); }, [uiLang, setLocale]);
+  useEffect(() => {
+    if (signedInUserId) return watchAccountSession(signedInUserId);
+  }, [signedInUserId]);
   if (!booted || !minSplash) return <LoadingScreen />;
   const gate = waitingForPro ? "pilot" : gateFor({ signedIn, aiNoticeAck, language, ageKnown, consentDone, plan, onboarded });
   const navTheme = { ...(th.scheme === "dark" ? DarkTheme : DefaultTheme), colors: { ...(th.scheme === "dark" ? DarkTheme : DefaultTheme).colors, background: th.colors.bg, card: th.colors.surface, text: th.colors.text, primary: th.colors.primary, border: th.colors.border } };

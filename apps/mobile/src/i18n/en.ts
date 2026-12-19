@@ -173,7 +173,6 @@ export const en = {
   "settings.export": "Export data",
   "settings.delete": "Delete account",
   "settings.signOut": "Sign out",
-  "settings.confirmSignOut": "Do you want to sign out?",
   "settings.signOutFailed": "Could not sign out. Please try again.",
   "settings.membership": "Membership: {tier}",
   "settings.accountEmail": "Account email: {email}",

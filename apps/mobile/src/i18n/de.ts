@@ -173,7 +173,6 @@ export const de = {
   "settings.export": "Daten exportieren",
   "settings.delete": "Konto löschen",
   "settings.signOut": "Abmelden",
-  "settings.confirmSignOut": "Möchtest du dich abmelden?",
   "settings.signOutFailed": "Abmelden fehlgeschlagen. Bitte versuche es erneut.",
   "settings.membership": "Mitgliedschaft: {tier}",
   "settings.accountEmail": "Konto-E-Mail: {email}",

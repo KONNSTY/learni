@@ -65,7 +65,6 @@ try {
   await page.getByText("Gespeichert.", { exact: true }).waitFor();
   await button("Konto und Einstellungen").click();
   await click("profile-sign-out");
-  await click("profile-confirm-sign-out");
   await testId("login-email").waitFor();
   await page.reload();
   await testId("login-email").fill(email);
