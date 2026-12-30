@@ -5,6 +5,7 @@ import unittest
 
 from learni_api import stripe_billing as m
 
+
 class SignatureTests(unittest.TestCase):
     secret="synthetic-secret"
     timestamp=1800000000
