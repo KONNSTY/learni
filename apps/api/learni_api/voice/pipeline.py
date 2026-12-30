@@ -12,10 +12,9 @@ import re
 import struct
 import time
 import wave
-from collections import OrderedDict, defaultdict, deque
+from collections import defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from threading import Lock
 from typing import Any
 
 import httpx
@@ -35,6 +34,7 @@ from ..guardrails import (
 )
 from ..prompts import curriculum_summary
 from ..providers.base import ProviderError
+from .conversation import ConversationBuffer
 from .tts_cache import TTSCache
 
 log = logging.getLogger("learni.voice")
@@ -142,61 +142,6 @@ class TurnResult:
     can_record_speech: bool = False
 
 
-@dataclass
-class Conversation:
-    messages: deque[dict[str, str]]
-    has_audio: bool
-    updated_at: float
-
-
-class ConversationBuffer:
-    """Process-local conversation context with idle expiry and a bounded size."""
-
-    def __init__(self, max_messages: int = 8, max_conversations: int = 1000, max_idle_seconds: int = 900):
-        self.max_messages = max_messages
-        self.max_conversations = max_conversations
-        self.max_idle_seconds = max_idle_seconds
-        self._conversations: OrderedDict[tuple[str, str], Conversation] = OrderedDict()
-        self._lock = Lock()
-
-    def get(self, user_id: str, context: str, *, allow_audio: bool = True) -> list[dict[str, str]]:
-        with self._lock:
-            key = (user_id, context)
-            self._expire(time.monotonic())
-            conversation = self._conversations.get(key)
-            if conversation is None:
-                return []
-            if conversation.has_audio and not allow_audio:
-                del self._conversations[key]
-                return []
-            return list(conversation.messages)
-
-    def remember(self, user_id: str, context: str, messages: list[dict[str, str]], *, has_audio: bool, reset: bool = False) -> None:
-        with self._lock:
-            now = time.monotonic()
-            self._expire(now)
-            key = (user_id, context)
-            conversation = self._conversations.pop(key, None)
-            if conversation is None or reset:
-                conversation = Conversation(deque(maxlen=self.max_messages), False, now)
-            conversation.messages.extend(messages)
-            conversation.has_audio |= has_audio
-            conversation.updated_at = now
-            self._conversations[key] = conversation
-            if len(self._conversations) > self.max_conversations:
-                self._conversations.popitem(last=False)
-
-    def clear(self, user_id: str) -> None:
-        with self._lock:
-            for key in [key for key in self._conversations if key[0] == user_id]:
-                del self._conversations[key]
-
-    def _expire(self, now: float) -> None:
-        cutoff = now - self.max_idle_seconds
-        while self._conversations and next(iter(self._conversations.values())).updated_at <= cutoff:
-            self._conversations.popitem(last=False)
-
-
 class VoicePipeline:
     def __init__(self, providers: Any, prompts: Any, lib: Any, tts_cache: TTSCache, cfg: Any, latency: LatencyTracker | None = None,
                  buffer: ConversationBuffer | None = None):
@@ -217,7 +162,10 @@ class VoicePipeline:
         return ev("avatar.speak", {"text": text, "audio_url": audio_url, "visemes": visemes, "emotion": emotion, "mock": mock})
 
     async def turn(self, inp: TurnInput, cancel: CancelToken | None = None) -> TurnResult:
-        cancel = cancel or CancelToken()
+        with self.buffer.turn(inp.user_id) as lease:
+            return await self._turn(inp, cancel or CancelToken(), lease)
+
+    async def _turn(self, inp: TurnInput, cancel: CancelToken, lease: object) -> TurnResult:
         t_start = time.perf_counter()
         timings: dict[str, float] = {}
         events: list[dict[str, Any]] = []
@@ -227,6 +175,8 @@ class VoicePipeline:
 
         # 1) STT (Sprach-Hint = Lernsprache; erkannt wird nur die Muttersprache anderswo)
         transcript = sanitize_user_text(inp.text or "", 500)
+        if cancel.cancelled or not self.buffer.active(inp.user_id, lease):
+            return TurnResult("", events, timings, cancelled=True, seconds=seconds)
         if inp.audio:
             stt = inp.premium_stt and self.p.stt_premium or self.p.stt
             try:
@@ -237,7 +187,7 @@ class VoicePipeline:
             except PROVIDER_IO_ERRORS as e:
                 log.warning("stt failed: %s", type(e).__name__)
                 transcript = ""
-        if cancel.cancelled:
+        if cancel.cancelled or not self.buffer.active(inp.user_id, lease):
             return TurnResult(transcript, events, timings, cancelled=True, seconds=seconds, cost_cents=cost, mock=mock)
         if not transcript:
             events.append(ev("avatar.speak", {"text": "", "audio_url": None, "visemes": [{"t_ms": 0, "viseme": 0}], "emotion": "thinking", "mock": mock}))
@@ -252,6 +202,8 @@ class VoicePipeline:
             except PROVIDER_IO_ERRORS as e:
                 log.warning("pronunciation failed: %s", type(e).__name__)
 
+        if cancel.cancelled or not self.buffer.active(inp.user_id, lease):
+            return TurnResult(transcript, events, self._finish(timings, t_start), pronunciation=pron, cost_cents=cost, seconds=seconds, mock=mock, cancelled=True)
         if inp.reference_text:  # Sprechuebung: nur Erkennung + Aussprache, kein Tutor-Turn (kein LLM-/TTS-Aufwand)
             return TurnResult(transcript, events, self._finish(timings, t_start), None, pron, cost, seconds, mock)
 
@@ -260,10 +212,10 @@ class VoicePipeline:
         if safe_reply:
             turn = safe_reply
         else:
-            turn, llm_cost, llm_mock = await self._llm_turn(inp, transcript, timings)
+            turn, llm_cost, llm_mock = await self._llm_turn(inp, transcript, timings, lease, cancel)
             cost += llm_cost
             mock = mock or llm_mock
-        if cancel.cancelled:
+        if cancel.cancelled or not self.buffer.active(inp.user_id, lease):
             return TurnResult(transcript, events, self._finish(timings, t_start), turn, pron, cost, seconds, mock, True)
 
         # Learning evidence depends on recognition and the tutor reply. Playback can use a fallback.
@@ -277,7 +229,7 @@ class VoicePipeline:
         ))
         offset = 0
         for sent, result in zip(sentences, results, strict=True):
-            if cancel.cancelled:
+            if cancel.cancelled or not self.buffer.active(inp.user_id, lease):
                 break
             if isinstance(result, BaseException):
                 if not isinstance(result, PROVIDER_IO_ERRORS):
@@ -292,15 +244,20 @@ class VoicePipeline:
             mock = mock or bool(fresh and fresh.mock)
             events.append(self._speak_event(sent, url, vis, "encouraging" if turn["exercise_type"] != "none" else "happy", bool(fresh.mock) if fresh else mock))
             offset += dur
-        messages = [] if inp.studio_opening else [{"role": "user", "content": wrap_user_text(transcript)}]
-        messages.append({"role": "assistant", "content": turn["say"]})
-        self.buffer.remember(inp.user_id, self._history_key(inp), messages, has_audio=bool(inp.audio), reset=inp.studio_opening)
+        cancelled = cancel.cancelled or not self.buffer.active(inp.user_id, lease)
+        # A guarded transcript must never reach the provider as next-turn history.
+        # Cancellation and privacy resets likewise must not write stale content.
+        if not cancelled and not turn.get("guard"):
+            messages = [] if inp.studio_opening else [{"role": "user", "content": wrap_user_text(transcript)}]
+            messages.append({"role": "assistant", "content": turn["say"]})
+            self.buffer.remember(inp.user_id, self._history_key(inp), messages, has_audio=bool(inp.audio),
+                                 reset=inp.studio_opening, lease=lease)
         total = self._finish(timings, t_start)
         if total["total"] > float(self.cfg.get("voice", "latency_alarm_ms", default=2000)):
             log.warning("voice latency alarm total=%sms stages=%s", total["total"], timings)
         return TurnResult(
-            transcript, events, total, turn, pron, cost, seconds, mock, cancel.cancelled,
-            can_record_speech=can_record_speech and not cancel.cancelled,
+            transcript, events, total, turn, pron, cost, seconds, mock, cancelled,
+            can_record_speech=can_record_speech and not cancelled,
         )
 
     def _finish(self, timings: dict[str, float], t_start: float) -> dict[str, float]:
@@ -320,7 +277,7 @@ class VoicePipeline:
             return {"say": _redirect(inp.language), "exercise_type": "none", "expected_answer": None, "hint": None, "guard": "topic"}
         return None
 
-    async def _llm_turn(self, inp: TurnInput, transcript: str, timings: dict[str, float]) -> tuple[dict[str, Any], float, bool]:
+    async def _llm_turn(self, inp: TurnInput, transcript: str, timings: dict[str, float], lease: object, cancel: CancelToken) -> tuple[dict[str, Any], float, bool]:
         max_out = int(self.cfg.get("llm", "max_output_tokens", default=220))
         vocab = set()
         if inp.studio_context:
@@ -335,7 +292,7 @@ class VoicePipeline:
                 tutor_profile=inp.tutor_profile, scenario_id=inp.scenario_id, vocabulary=sorted(vocab),
                 curriculum_context=curriculum_summary(self.lib, inp.language, inp.level),
             )
-        messages = [] if inp.studio_opening else self.buffer.get(inp.user_id, self._history_key(inp), allow_audio=inp.voice_processing)
+        messages = [] if inp.studio_opening else self.buffer.get(inp.user_id, self._history_key(inp), allow_audio=inp.voice_processing, lease=lease)
         if inp.studio_memory:
             memory = await run_in_threadpool(inp.studio_memory, transcript)
             system += (
@@ -354,6 +311,8 @@ class VoicePipeline:
         rejected_words: list[str] = []
         studio_retry = False
         for attempt in range(2):
+            if cancel.cancelled or not self.buffer.active(inp.user_id, lease):
+                break
             try:
                 attempt_system = system
                 if studio_retry:
