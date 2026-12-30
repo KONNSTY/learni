@@ -4,19 +4,25 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import time
 from typing import Any
 
 
 def verify_stripe_signature(payload: bytes, signature_header: str, secret: str, *, now: int | None = None, tolerance: int = 300) -> dict[str, Any] | None:
     """Validate Stripe's timestamped HMAC-SHA256 signature before parsing an event."""
+    if not signature_header.isascii() or len(signature_header) > 8192:
+        return None
     fields: dict[str, list[str]] = {}
     for part in signature_header.split(","):
         key, sep, value = part.partition("=")
         if sep:
             fields.setdefault(key, []).append(value)
     try:
-        timestamp = int(fields["t"][0])
+        timestamps = fields["t"]
+        if len(timestamps) != 1 or not re.fullmatch(r"[0-9]{1,16}", timestamps[0]):
+            return None
+        timestamp = int(timestamps[0])
     except (KeyError, ValueError, IndexError):
         return None
     current = int(time.time()) if now is None else now
@@ -24,7 +30,8 @@ def verify_stripe_signature(payload: bytes, signature_header: str, secret: str, 
         return None
     signed = str(timestamp).encode() + b"." + payload
     expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
-    if not any(hmac.compare_digest(expected, item) for item in fields.get("v1", [])):
+    if not any(re.fullmatch(r"[0-9a-f]{64}", item) and hmac.compare_digest(expected, item)
+               for item in fields.get("v1", [])):
         return None
     try:
         event = json.loads(payload)
